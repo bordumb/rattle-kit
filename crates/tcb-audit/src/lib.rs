@@ -3,8 +3,10 @@
 //! See `docs/specs/spec-1-tcb-axiom-auditor.md` for normative CLI, exit codes,
 //! policy gates, and `rattle-tcb-report/v1` schema definitions.
 
+pub mod antt;
 pub mod elf;
 pub mod evaluate;
+pub mod hazards;
 pub mod json;
 pub mod policy;
 pub mod render;
