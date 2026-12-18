@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/tcb-audit",
+    "crates/diff-fuzz",
+    "crates/attested-host",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+# Keep workspace dependencies minimal and auditable. Add crates as each milestone lands.

@@ -1,0 +1,14 @@
+//! Verified capability-attenuated policy state-transition core (`policy_core`).
+//!
+//! Scaffold placeholder for Spec 4 M1 (`docs/specs/spec-4-verified-core-demo.md`).
+//! Target posture: `#[never_panics]`, `#[total]` transition core, zero foreign code,
+//! zero axioms, heap-OOM excluded via `limited_to`, and framed stdin(0)/stdout(1) I/O.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    0
+}

@@ -1,0 +1,14 @@
+[package]
+name = "rattle-attested-host"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Attested runtime boundary gateway and unified verifier for policy_core (Spec 4)"
+
+[[bin]]
+name = "policy-boundary"
+path = "src/bin/policy_boundary.rs"
+
+[[bin]]
+name = "rattle-verify-bundle"
+path = "src/bin/verify_bundle.rs"

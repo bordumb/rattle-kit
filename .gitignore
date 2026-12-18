@@ -1,0 +1,13 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Bazel
+/bazel-*
+
+# AnTT & local scratch
+.antt-cache/
+*.oantt
+*.iantt
+/tmp/
+.DS_Store

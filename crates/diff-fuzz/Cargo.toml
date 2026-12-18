@@ -1,0 +1,10 @@
+[package]
+name = "rattle-diff-fuzz"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Differential Semantics & Boundary Fuzzer for x86-model vs. Linux (Spec 3)"
+
+[[bin]]
+name = "rattle-diff-fuzz"
+path = "src/main.rs"

@@ -1,0 +1,12 @@
+"""rattle-kit: external Bazel module consuming a sibling anthropics/rattle checkout."""
+
+module(
+    name = "rattle_kit",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rattle")
+local_path_override(
+    module_name = "rattle",
+    path = "../rattle/rattle",  # .bazelrc mirrors this sibling path.
+)

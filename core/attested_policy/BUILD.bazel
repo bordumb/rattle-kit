@@ -1,0 +1,8 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+# Pure, zero-axiom, zero-foreign-code Rattle binary (preserves IsBuiltFrom).
+# See docs/specs/spec-4-verified-core-demo.md.
+rattle_binary(
+    name = "policy_core",
+    deps = ["@rattle//library/std"],
+)

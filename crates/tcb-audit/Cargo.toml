@@ -1,0 +1,10 @@
+[package]
+name = "rattle-tcb-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Automated TCB & Axiom Auditor for Rattle/AnTT (Spec 1)"
+
+[[bin]]
+name = "rattle-tcb-audit"
+path = "src/main.rs"
