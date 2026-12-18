@@ -1,0 +1,16 @@
+#![never_panics]
+
+fn half(number: u8) -> u8
+    ensures { result ≡ number / 2 }
+    spec { λ run. limited_to (λ _ _. no_effects) this-clauses run }
+{
+    number / 2
+}
+
+#[never_panics]
+fn main() -> u8
+    ensures { result ≡ 42 }
+    spec { λ run. limited_to (λ _. all_but runs_out_of_heap) this-clauses run }
+{
+    half(84)
+}

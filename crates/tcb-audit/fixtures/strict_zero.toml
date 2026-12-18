@@ -1,0 +1,23 @@
+schema_version = 1
+
+[gates]
+require_proved_verdict = true
+forbid_prechecked_take = true
+require_clean_antt_cache = true
+require_antt_core_kernel = "both"
+require_full_executable_refinement = true
+require_guarantee_pin = true
+forbid_heap_oom_loophole = true
+max_processor_level = "x86-64-v3"
+forbid_spec_lemma_imports = true
+forbid_tactic_in_axioms = true
+fail_on_contract_hazards = ["pattern_binding_const", "confusable_ident", "unpinned_static_invariant", "stale_axioms_file"]
+
+[allowed_axioms]
+logic = []
+foreign = []
+
+[allowed_foreign_linkage]
+allow_dynamic_elf = false
+allowed_dt_needed = []
+allowed_foreign_crates = []

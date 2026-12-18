@@ -1,0 +1,34 @@
+{
+  "targets": [
+    {
+      "label": "//tests/programs/allowing/frugal:frugal",
+      "ruleClass": "_binary"
+    }
+  ],
+  "actions": [
+    {
+      "mnemonic": "RattleTheorem",
+      "arguments": [
+        "theorem",
+        "--crate-name",
+        "frugal",
+        "--processor",
+        "x86-64-v3"
+      ]
+    },
+    {
+      "mnemonic": "RattleVerdict",
+      "arguments": [
+        "verdict",
+        "--crate-name",
+        "frugal",
+        "--processor",
+        "x86-64-v3",
+        "-O3"
+      ],
+      "outputs": [
+        "bazel-bin/tests/programs/allowing/frugal/frugal"
+      ]
+    }
+  ]
+}

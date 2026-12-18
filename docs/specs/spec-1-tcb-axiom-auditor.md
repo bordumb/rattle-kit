@@ -1,6 +1,6 @@
 # Spec 1 — Automated TCB & Axiom Auditor for Rattle/AnTT
 
-- **Status**: Draft (Spec-Writing Phase)
+- **Status**: Implemented (v0.1 — M1–M4 complete; live Linux Bazel verification pending x86-64 Linux host)
 - **Upstream Target**: `anthropics/rattle` (pinned baseline commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, sibling checkout `../rattle`)
 - **Tool Name & Path**: `rattle-tcb-audit` (`crates/tcb-audit/` in `rattle-kit`)
 - **Primary Audience**: Rattle/AnTT maintainers, formal-methods engineers, CI release reviewers
@@ -51,9 +51,9 @@ Existing checks in upstream Rattle are piecemeal (`rattle/bazel/trusted.bzl`'s `
 
 ### Open Questions & Unverified Details (`[VERIFY]`)
 
-1. **`[VERIFY]` Exact format of `NAME.verdict.axioms`**: Confirmed declared in `rules.bzl` and printed with resolved types/definitions per `THREAT_MODEL_DETAILS.md#L73,L85`; exact line grammar (delimiters between logic vs. foreign axioms, multi-line definition blocks, control-character escaping) must be verified against `rattle/compiler/cli/rattle/` and a live verdict output.
-2. **`[VERIFY]` Exact Bazel `aquery` / `cquery` action structure**: Whether `bazel aquery` exposes all `--axiom`, `--unproved-module`, `--processor`, `--image`, `--max-type-depth`, and `RattleTake` mnemonics deterministically across external Bazel modules (`rattle-kit`) as well as inside `../rattle/rattle`.
-3. **`[VERIFY]` Extracting `.oantt` / `.a` caches from a Bazel verdict for `antt-core`**: `rattle/bootstrap/recheck/caches.sh` locates caches for `recheck.sh`; confirm exact paths of `<name>.theorem.cache`, `<name>.verdict.cache`, and `<name>.contracts` in `bazel-bin/` and whether `antt-core` accepts them directly without extra staging.
+1. **Verified (`axioms.rt`)**: `NAME.verdict.axioms` grammar verified directly from `rattle/compiler/cli/rattle/src/axioms.rt` (`HEADING`, `axiom <name>, of the symbol \`<symbol>\``, 4-space indented contract lines, `TRUSTED`, `LOGIC_HEADING`, blank-line-separated logic axiom blocks).
+2. **`[VERIFY]` Live Bazel `aquery` action structure**: Parser supports standard Bazel `jsonproto` (`pathFragments` + `artifacts` + `actions`) and simplified offline fixtures; validate against live `bazel aquery` on x86-64 Linux.
+3. **Verified (`caches.sh`)**: `rattle/bootstrap/recheck/caches.sh` confirms Bazel leaves `<name>.{contracts,theorem,typing,verdict}.cache` directories under `bazel-bin/<pkg>/` for `antt-core`. Live `antt-core --kernel both` execution remains `[VERIFY]` on Linux.
 4. **`[VERIFY]` `rattle` executable provenance stamp**: Confirm whether `rattle/build/rattle` embeds a git commit/build ID or whether `rattle/bootstrapped` (`//:bootstrapped` in `checked.bzl`) records the exact bootstrap digest.
 5. **`[VERIFY]` Lean model parity**: `x86-model` has both Lean (`x86`, `x86-user`) and AnTT copies; confirm whether any automated equivalence manifest or hash links the Lean files tested by `x86-run` to the AnTT copy consumed by `//bazel:checked_linux_logic`.
 
