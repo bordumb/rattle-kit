@@ -1,6 +1,6 @@
 # Spec 3 — Differential Semantics & Boundary Fuzzer (Model vs. Reality)
 
-- **Status**: Draft (Spec-Writing Phase)
+- **Status**: Implemented (v0.1 — M1–M4 complete; live Linux `x86-run` campaign packaged via `crates/diff-fuzz/docker/`)
 - **Upstream Target**: `anthropics/rattle` (`../rattle/rattle` + `../rattle/x86-model`, pinned baseline commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`)
 - **Tool Name & Path**: `rattle-diff-fuzz` (`crates/diff-fuzz/` in `rattle-kit`)
 - **Primary Audience**: `x86-model` and Rattle backend/runtime maintainers
@@ -45,7 +45,7 @@ Today, `x86-model/x86-run/check.sh` only boots a tiny kernel and compares a hand
 
 ### Open Questions & Unverified Details (`[VERIFY]`)
 
-1. **`[VERIFY]` Exact `x86-run` CLI flag syntax for seed and trace logging**: Confirm exact flag names (`--seed`, `--trace`, etc.) by inspecting `../rattle/x86-model/x86-run/X86Run/Run/Main.lean` or running `x86-run` with no arguments.
+1. **Verified (`X86Run/Run/Main.lean:26-36,425-439`)**: Exact `x86-run` CLI flags verified directly from Lean source: `--box DIR`, `--seed N`, `--stack MiB`, `--threads N`, `--cpus N`, `--chip` (boolean), `--amx`, `--count` (never `--net`), plus all 18 `refusedCalls` syscalls encoded verbatim in `crates/diff-fuzz/src/triage.rs`.
 2. **`[VERIFY]` Trace-checker mode vs. single-path `x86-run`**: Confirm whether a Lean nondeterministic trace-replay validator exists inside `../rattle/x86-model/x86-user/` (resolving one-sided simulation checks directly).
 3. **`[VERIFY]` Rattle MIR interpreter CLI**: Confirm exact `rattle` subcommand and flags to execute `.rtm` MIR files on the MIR interpreter for optional 3-way differential checks.
 4. **`[VERIFY]` Target Linux 6.18.66 test host availability**: Confirm whether CI runs on stock Ubuntu (`linux 6.8`/`6.11`, exercising `host-best-effort` kernel-drift rules) or a dedicated KVM VM booting Linux `6.18.66`.
