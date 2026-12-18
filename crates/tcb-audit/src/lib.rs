@@ -4,7 +4,10 @@
 //! policy gates, and `rattle-tcb-report/v1` schema definitions.
 
 pub mod elf;
+pub mod evaluate;
+pub mod json;
 pub mod policy;
+pub mod render;
 pub mod sha256;
 pub mod toml;
 pub mod types;
