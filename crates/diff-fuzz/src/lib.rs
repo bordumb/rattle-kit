@@ -6,6 +6,7 @@
 pub mod json;
 pub mod oracle;
 pub mod sha256;
+pub mod triage;
 pub mod types;
 
 pub use types::{ExitCode, TriageClass, REPRO_SCHEMA_VERSION};
