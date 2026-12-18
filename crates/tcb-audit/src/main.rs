@@ -1,9 +1,13 @@
 use rattle_tcb_audit::evaluate::evaluate_audit;
 use rattle_tcb_audit::io::{
-    collect_live_inputs, load_offline_inputs, read_text, write_text, LiveOptions, OfflineOptions,
+    collect_live_inputs, load_offline_inputs, read_text, scan_workspace_tree, write_text,
+    LiveOptions, OfflineOptions,
 };
 use rattle_tcb_audit::policy::PolicyConfig;
-use rattle_tcb_audit::render::{diff_report_json, render_json, render_markdown};
+use rattle_tcb_audit::render::{
+    diff_report_json, render_json, render_markdown, render_tree_scan_json,
+    render_tree_scan_markdown,
+};
 use rattle_tcb_audit::types::{AuditError, AuditMode, ExitCode, RequiredKernel, SCHEMA_VERSION};
 use std::path::PathBuf;
 use std::process;
@@ -40,10 +44,11 @@ fn run_cli(args: &[String]) -> Result<ExitCode, AuditError> {
             Ok(ExitCode::Pass)
         }
         "audit" => run_audit(&args[1..]),
+        "scan-tree" => run_scan_tree(&args[1..]),
         "diff" => run_diff(&args[1..]),
         "validate-policy" => run_validate_policy(&args[1..]),
         other => Err(AuditError::Usage(format!(
-            "unknown subcommand '{other}' (expected audit|diff|validate-policy)"
+            "unknown subcommand '{other}' (expected audit|scan-tree|diff|validate-policy)"
         ))),
     }
 }
@@ -230,6 +235,43 @@ fn run_diff(args: &[String]) -> Result<ExitCode, AuditError> {
     }
 }
 
+fn run_scan_tree(args: &[String]) -> Result<ExitCode, AuditError> {
+    let mut dir: Option<PathBuf> = None;
+    let mut out_json: Option<String> = None;
+    let mut out_md: Option<PathBuf> = None;
+    let mut fail_on_blocking = false;
+
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--dir" => dir = Some(PathBuf::from(next_arg(args, &mut i, "--dir")?)),
+            "--out-json" => out_json = Some(next_arg(args, &mut i, "--out-json")?),
+            "--out-md" => out_md = Some(PathBuf::from(next_arg(args, &mut i, "--out-md")?)),
+            "--fail-on-blocking" => fail_on_blocking = true,
+            flag => return Err(AuditError::Usage(format!("unknown flag '{flag}'"))),
+        }
+        i += 1;
+    }
+
+    let root = dir.ok_or_else(|| AuditError::Usage("scan-tree requires --dir <PATH>".to_owned()))?;
+    let report = scan_workspace_tree(&root)?;
+    let json_text = render_tree_scan_json(&report);
+
+    match out_json.as_deref() {
+        Some("-") | None => print!("{json_text}"),
+        Some(path) => write_text(&PathBuf::from(path), &json_text)?,
+    }
+    if let Some(md_path) = out_md {
+        write_text(&md_path, &render_tree_scan_markdown(&report))?;
+    }
+
+    if fail_on_blocking && report.blocking_findings > 0 {
+        Ok(ExitCode::PolicyFailStaticHazard)
+    } else {
+        Ok(ExitCode::Pass)
+    }
+}
+
 fn run_validate_policy(args: &[String]) -> Result<ExitCode, AuditError> {
     let Some(path) = args.first() else {
         return Err(AuditError::Usage(
@@ -260,6 +302,7 @@ fn print_usage() {
 
 USAGE:
   rattle-tcb-audit audit --mode <live|offline> [OPTIONS]
+  rattle-tcb-audit scan-tree --dir <PATH> [--out-json <FILE>] [--out-md <FILE>] [--fail-on-blocking]
   rattle-tcb-audit diff --baseline <REPORT.json> --current <REPORT.json> [--out-md <FILE>]
   rattle-tcb-audit validate-policy <FILE.toml>
 

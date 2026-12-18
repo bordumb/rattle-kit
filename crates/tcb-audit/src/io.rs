@@ -10,10 +10,14 @@ use crate::antt::{
 use crate::bazel::{parse_aquery_json, parse_verdict_axioms};
 use crate::elf::inspect_elf64;
 use crate::hazards::{
-    parse_guarantee_antt, scan_allows_antt, scan_invariants_antt, scan_rattle_rt, scan_spec_antt,
+    parse_guarantee_antt, scan_allows_antt, scan_build_bazel, scan_invariants_antt, scan_rattle_rt,
+    scan_spec_antt,
 };
 use crate::sha256::Sha256Digest;
-use crate::types::{AuditError, AuditMode, RawAuditInputs, RequiredKernel};
+use crate::types::{
+    AuditError, AuditMode, CrateBuildInventory, CrateScanSummary, HazardSeverity, RawAuditInputs,
+    RequiredKernel, TreeScanReport,
+};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -353,6 +357,132 @@ pub fn collect_live_inputs(opts: &LiveOptions) -> Result<RawAuditInputs, AuditEr
     Ok(inputs)
 }
 
+/// Discovers every crate root (directories containing `BUILD.bazel`) under `root` and scans each
+/// independently so `Guarantee.antt`, `SourceIoPosture`, and `BUILD.bazel` targets stay scoped per crate.
+pub fn scan_workspace_tree(root: &Path) -> Result<TreeScanReport, AuditError> {
+    let mut crate_dirs: Vec<PathBuf> = Vec::new();
+    collect_crate_dirs(root, &mut crate_dirs)?;
+    crate_dirs.sort();
+    if crate_dirs.is_empty() {
+        crate_dirs.push(root.to_path_buf());
+    }
+
+    let mut summaries = Vec::new();
+    let mut blocking_findings = 0usize;
+    let mut warning_findings = 0usize;
+
+    for cdir in crate_dirs {
+        let rel_crate = cdir
+            .strip_prefix(root)
+            .unwrap_or(&cdir)
+            .to_string_lossy()
+            .replace('\\', "/");
+        let crate_label = if rel_crate.is_empty() {
+            ".".to_owned()
+        } else {
+            rel_crate
+        };
+
+        let build_file = cdir.join("BUILD.bazel");
+        let build_inventory = if build_file.is_file() {
+            scan_build_bazel(&read_text(&build_file)?)
+        } else {
+            CrateBuildInventory::default()
+        };
+
+        let mut inputs = RawAuditInputs::default();
+        scan_single_crate_dir(&cdir, &cdir, &mut inputs)?;
+        inputs.static_hazards.sort();
+        inputs.static_hazards.dedup();
+
+        // Skip directories with neither Rattle BUILD targets nor any .rt/.antt files/findings
+        if build_inventory.rattle_targets.is_empty()
+            && inputs.static_hazards.is_empty()
+            && inputs.guarantee_pin.is_none()
+            && !cdir.join("src").is_dir()
+        {
+            continue;
+        }
+
+        for f in &inputs.static_hazards {
+            match f.severity {
+                HazardSeverity::Blocking => blocking_findings += 1,
+                HazardSeverity::Warning => warning_findings += 1,
+            }
+        }
+
+        summaries.push(CrateScanSummary {
+            crate_dir: crate_label,
+            build_inventory,
+            guarantee_pin: inputs.guarantee_pin,
+            source_posture: inputs.source_posture,
+            findings: inputs.static_hazards,
+        });
+    }
+
+    Ok(TreeScanReport {
+        schema_version: "rattle-tcb-tree-scan/v1".to_owned(),
+        root_dir: root.display().to_string(),
+        crates_scanned: summaries.len(),
+        blocking_findings,
+        warning_findings,
+        crates: summaries,
+    })
+}
+
+fn collect_crate_dirs(dir: &Path, out: &mut Vec<PathBuf>) -> Result<(), AuditError> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|e| AuditError::Input(format!("failed to read dir {}: {e}", dir.display())))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+
+    if dir.join("BUILD.bazel").is_file() {
+        out.push(dir.to_path_buf());
+    }
+    for path in entries {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if matches!(name, ".git" | "target" | "bazel-bin" | "bazel-out" | "bazel-testlogs" | "build") {
+                continue;
+            }
+            collect_crate_dirs(&path, out)?;
+        }
+    }
+    Ok(())
+}
+
+/// Scans only files belonging to `crate_root` (stops at nested subdirectories with their own `BUILD.bazel`).
+fn scan_single_crate_dir(
+    dir: &Path,
+    crate_root: &Path,
+    inputs: &mut RawAuditInputs,
+) -> Result<(), AuditError> {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .map_err(|e| AuditError::Input(format!("failed to read dir {}: {e}", dir.display())))?
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .collect();
+    entries.sort();
+
+    for path in entries {
+        if path.is_dir() {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+            if matches!(name, ".git" | "target" | "bazel-bin" | "bazel-out" | "build") {
+                continue;
+            }
+            if path != crate_root && path.join("BUILD.bazel").is_file() {
+                continue; // Nested child crate scanned under its own CrateScanSummary
+            }
+            scan_single_crate_dir(&path, crate_root, inputs)?;
+            continue;
+        }
+        scan_single_source_file(&path, crate_root, inputs)?;
+    }
+    Ok(())
+}
+
 /// Recursively scans a crate source directory for `.rt` and `.antt` static hazards,
 /// `Guarantee.antt`, `Allows.antt`, and `Invariants.antt`.
 pub fn scan_source_tree(
@@ -372,44 +502,53 @@ pub fn scan_source_tree(
             scan_source_tree(&path, rel_base, inputs)?;
             continue;
         }
-        let rel = path
-            .strip_prefix(rel_base)
-            .unwrap_or(&path)
-            .to_string_lossy()
-            .replace('\\', "/");
+        scan_single_source_file(&path, rel_base, inputs)?;
+    }
+    Ok(())
+}
 
-        let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
-        match ext {
-            "rt" => {
-                let content = read_text(&path)?;
-                let (mut found, posture) = scan_rattle_rt(&rel, &content);
-                inputs.static_hazards.append(&mut found);
-                inputs.source_posture.main_total |= posture.main_total;
-                inputs.source_posture.main_never_panics |= posture.main_never_panics;
-                inputs.source_posture.main_has_io_contract |= posture.main_has_io_contract;
-                inputs.source_posture.main_excludes_heap_oom |= posture.main_excludes_heap_oom;
-            }
-            "antt" => {
-                let content = read_text(&path)?;
-                if rel.ends_with("Allows.antt") {
-                    inputs.source_posture.allows_file_present = true;
-                    inputs
-                        .static_hazards
-                        .append(&mut scan_allows_antt(&rel, &content));
-                } else if rel.ends_with("Invariants.antt") {
-                    inputs
-                        .static_hazards
-                        .append(&mut scan_invariants_antt(&rel, &content));
-                } else if rel.ends_with("Guarantee.antt") && inputs.guarantee_pin.is_none() {
-                    inputs.guarantee_pin = Some(parse_guarantee_antt(&rel, &content));
-                } else {
-                    inputs
-                        .static_hazards
-                        .append(&mut scan_spec_antt(&rel, &content));
-                }
-            }
-            _ => {}
+fn scan_single_source_file(
+    path: &Path,
+    rel_base: &Path,
+    inputs: &mut RawAuditInputs,
+) -> Result<(), AuditError> {
+    let rel = path
+        .strip_prefix(rel_base)
+        .unwrap_or(path)
+        .to_string_lossy()
+        .replace('\\', "/");
+
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    match ext {
+        "rt" => {
+            let content = read_text(path)?;
+            let (mut found, posture) = scan_rattle_rt(&rel, &content);
+            inputs.static_hazards.append(&mut found);
+            inputs.source_posture.main_total |= posture.main_total;
+            inputs.source_posture.main_never_panics |= posture.main_never_panics;
+            inputs.source_posture.main_has_io_contract |= posture.main_has_io_contract;
+            inputs.source_posture.main_excludes_heap_oom |= posture.main_excludes_heap_oom;
         }
+        "antt" => {
+            let content = read_text(path)?;
+            if rel.ends_with("Allows.antt") {
+                inputs.source_posture.allows_file_present = true;
+                inputs
+                    .static_hazards
+                    .append(&mut scan_allows_antt(&rel, &content));
+            } else if rel.ends_with("Invariants.antt") {
+                inputs
+                    .static_hazards
+                    .append(&mut scan_invariants_antt(&rel, &content));
+            } else if rel.ends_with("Guarantee.antt") && inputs.guarantee_pin.is_none() {
+                inputs.guarantee_pin = Some(parse_guarantee_antt(&rel, &content));
+            } else {
+                inputs
+                    .static_hazards
+                    .append(&mut scan_spec_antt(&rel, &content));
+            }
+        }
+        _ => {}
     }
     Ok(())
 }

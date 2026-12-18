@@ -384,7 +384,7 @@ fn multi_gate_failure_uses_lowest_exit_code_priority() {
     inputs.bazel.declared_logic_axioms.insert("Prim.Axiom.lem".to_owned()); // 11
     inputs.static_hazards.extend(scan_spec_antt(
         "specs/Lib.antt",
-        "from Rattle.foo.specs.Lemmas use auto\n",
+        "from Rattle.foo.specs.Lemmas.Auto use auto\n",
     )); // 13
     inputs.antt_core = Some(parse_antt_core_output(1, "refused\n", Some("both"), None)); // 10
 
@@ -445,5 +445,19 @@ fn upstream_sibling_rattle_smoke_checks_when_present() {
             &std::fs::read_to_string(&g_path).expect("read Guarantee.antt"),
         );
         assert!(g.checked_by_refl);
+    }
+
+    // 4. `scan-tree` CLI smoke check on upstream library/std (UTF-8 panic-free + zero blocking NEW_IN_PRECONDITION false positives)
+    let std_dir = sibling.join("rattle/library/std");
+    if std_dir.is_dir() {
+        let bin = env!("CARGO_BIN_EXE_rattle-tcb-audit");
+        let out = Command::new(bin)
+            .args(["scan-tree", "--dir", std_dir.to_str().expect("utf8")])
+            .output()
+            .expect("run scan-tree");
+        assert_eq!(out.status.code(), Some(0));
+        let stdout = String::from_utf8(out.stdout).expect("utf8");
+        assert!(!stdout.contains("\"NEW_IN_PRECONDITION\""));
+        assert!(!stdout.contains("\"PATTERN_BINDING_CONST\""));
     }
 }

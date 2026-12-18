@@ -264,6 +264,9 @@ pub enum HazardKind {
     ConfusableIdent,
     StaleAxiomsFile,
     HeapOomLoophole,
+    NewInPrecondition,
+    IoWithoutAlways,
+    RawPtrExternUnstarred,
 }
 
 impl HazardKind {
@@ -277,6 +280,9 @@ impl HazardKind {
             Self::ConfusableIdent => "CONFUSABLE_IDENT",
             Self::StaleAxiomsFile => "STALE_AXIOMS_FILE",
             Self::HeapOomLoophole => "HEAP_OOM_LOOPHOLE",
+            Self::NewInPrecondition => "NEW_IN_PRECONDITION",
+            Self::IoWithoutAlways => "IO_WITHOUT_ALWAYS",
+            Self::RawPtrExternUnstarred => "RAW_PTR_EXTERN_UNSTARRED",
         }
     }
 
@@ -290,6 +296,9 @@ impl HazardKind {
             Self::ConfusableIdent => "confusable_ident",
             Self::StaleAxiomsFile => "stale_axioms_file",
             Self::HeapOomLoophole => "heap_oom_loophole",
+            Self::NewInPrecondition => "new_in_precondition",
+            Self::IoWithoutAlways => "io_without_always",
+            Self::RawPtrExternUnstarred => "raw_ptr_extern_unstarred",
         }
     }
 
@@ -305,6 +314,9 @@ impl HazardKind {
             "confusable_ident" => Ok(Self::ConfusableIdent),
             "stale_axioms_file" => Ok(Self::StaleAxiomsFile),
             "heap_oom_loophole" => Ok(Self::HeapOomLoophole),
+            "new_in_precondition" => Ok(Self::NewInPrecondition),
+            "io_without_always" => Ok(Self::IoWithoutAlways),
+            "raw_ptr_extern_unstarred" => Ok(Self::RawPtrExternUnstarred),
             other => Err(format!("unknown hazard policy key '{other}'")),
         }
     }
@@ -611,4 +623,43 @@ pub struct PolicyEvaluation {
     pub passed: bool,
     pub exit_code: ExitCode,
     pub failed_gates: Vec<FailedGate>,
+}
+
+/// Static inventory extracted from a single `BUILD.bazel` file.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CrateBuildInventory {
+    pub rattle_targets: Vec<BuildTargetEntry>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BuildTargetEntry {
+    pub rule: String,
+    pub name: String,
+    pub proved_false: bool,
+    pub used_rattle_join: bool,
+    pub has_foreign_deps: bool,
+    pub unproved_modules: Vec<String>,
+    pub axioms: Vec<String>,
+    pub processor: Option<String>,
+}
+
+/// Per-crate summary emitted by `rattle-tcb-audit scan-tree`.
+#[derive(Debug, Clone)]
+pub struct CrateScanSummary {
+    pub crate_dir: String,
+    pub build_inventory: CrateBuildInventory,
+    pub guarantee_pin: Option<GuaranteePin>,
+    pub source_posture: SourceIoPosture,
+    pub findings: Vec<HazardFinding>,
+}
+
+/// Workspace-wide `scan-tree` report (`rattle-tcb-tree-scan/v1`).
+#[derive(Debug, Clone)]
+pub struct TreeScanReport {
+    pub schema_version: String,
+    pub root_dir: String,
+    pub crates_scanned: usize,
+    pub blocking_findings: usize,
+    pub warning_findings: usize,
+    pub crates: Vec<CrateScanSummary>,
 }

@@ -415,8 +415,11 @@ pub fn evaluate_audit(inputs: &RawAuditInputs, policy: &PolicyConfig) -> Factore
         }
     }
 
-    // Exit 13: Static & contract hazard gates
+    // Exit 13: Static & contract hazard gates (only Blocking findings trigger policy failure; Warnings are advisory)
     for h in &hazards {
+        if h.severity != HazardSeverity::Blocking {
+            continue;
+        }
         let triggers = match h.id {
             HazardKind::SpecImportsLemmas => policy.forbid_spec_lemma_imports,
             HazardKind::TacticInAxiom => policy.forbid_tactic_in_axioms,

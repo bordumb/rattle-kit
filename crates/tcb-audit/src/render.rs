@@ -811,3 +811,176 @@ fn opt_bool_json(opt: Option<bool>) -> JsonValue {
 fn str_vec_json(items: &[String]) -> JsonValue {
     JsonValue::Array(items.iter().cloned().map(JsonValue::String).collect())
 }
+
+/// Renders a `TreeScanReport` (`rattle-tcb-tree-scan/v1`) as canonical pretty JSON.
+pub fn render_tree_scan_json(r: &TreeScanReport) -> String {
+    let mut root = BTreeMap::new();
+    root.insert(
+        "schema_version".to_owned(),
+        JsonValue::String(r.schema_version.clone()),
+    );
+    root.insert("root_dir".to_owned(), JsonValue::String(r.root_dir.clone()));
+    root.insert(
+        "crates_scanned".to_owned(),
+        JsonValue::Int(r.crates_scanned as i64),
+    );
+    root.insert(
+        "blocking_findings".to_owned(),
+        JsonValue::Int(r.blocking_findings as i64),
+    );
+    root.insert(
+        "warning_findings".to_owned(),
+        JsonValue::Int(r.warning_findings as i64),
+    );
+
+    let crates_arr = r
+        .crates
+        .iter()
+        .map(|c| {
+            let mut cm = BTreeMap::new();
+            cm.insert("crate_dir".to_owned(), JsonValue::String(c.crate_dir.clone()));
+            cm.insert(
+                "guarantee_pinned_by_refl".to_owned(),
+                JsonValue::Bool(
+                    c.guarantee_pin
+                        .as_ref()
+                        .map(|g| g.checked_by_refl)
+                        .unwrap_or(false),
+                ),
+            );
+            cm.insert(
+                "main_excludes_heap_oom".to_owned(),
+                JsonValue::Bool(c.source_posture.main_excludes_heap_oom),
+            );
+            cm.insert(
+                "targets".to_owned(),
+                JsonValue::Array(
+                    c.build_inventory
+                        .rattle_targets
+                        .iter()
+                        .map(|t| {
+                            let mut tm = BTreeMap::new();
+                            tm.insert("rule".to_owned(), JsonValue::String(t.rule.clone()));
+                            tm.insert("name".to_owned(), JsonValue::String(t.name.clone()));
+                            tm.insert("proved_false".to_owned(), JsonValue::Bool(t.proved_false));
+                            tm.insert(
+                                "used_rattle_join".to_owned(),
+                                JsonValue::Bool(t.used_rattle_join),
+                            );
+                            tm.insert(
+                                "has_foreign_deps".to_owned(),
+                                JsonValue::Bool(t.has_foreign_deps),
+                            );
+                            tm.insert(
+                                "unproved_modules".to_owned(),
+                                str_vec_json(&t.unproved_modules),
+                            );
+                            tm.insert("axioms".to_owned(), str_vec_json(&t.axioms));
+                            tm.insert("processor".to_owned(), opt_str_json(t.processor.clone()));
+                            JsonValue::Object(tm)
+                        })
+                        .collect(),
+                ),
+            );
+            cm.insert(
+                "findings".to_owned(),
+                JsonValue::Array(
+                    c.findings
+                        .iter()
+                        .map(|f| {
+                            let mut fm = BTreeMap::new();
+                            fm.insert("id".to_owned(), JsonValue::String(f.id.as_str().to_owned()));
+                            fm.insert(
+                                "severity".to_owned(),
+                                JsonValue::String(f.severity.as_str().to_owned()),
+                            );
+                            fm.insert("file".to_owned(), JsonValue::String(f.file.clone()));
+                            fm.insert("line".to_owned(), JsonValue::Int(f.line as i64));
+                            fm.insert("evidence".to_owned(), JsonValue::String(f.evidence.clone()));
+                            fm.insert(
+                                "threat_model_ref".to_owned(),
+                                JsonValue::String(f.threat_model_ref.clone()),
+                            );
+                            JsonValue::Object(fm)
+                        })
+                        .collect(),
+                ),
+            );
+            JsonValue::Object(cm)
+        })
+        .collect();
+    root.insert("crates".to_owned(), JsonValue::Array(crates_arr));
+
+    JsonValue::Object(root).to_pretty_string()
+}
+
+/// Renders a concise Markdown inventory and findings report for `scan-tree`.
+pub fn render_tree_scan_markdown(r: &TreeScanReport) -> String {
+    let mut out = String::new();
+    out.push_str(&format!("# Rattle Tree Static Audit — `{}`\n\n", r.root_dir));
+    out.push_str(&format!(
+        "- **Crates scanned**: {} | **Blocking findings**: {} | **Warnings**: {}\n\n",
+        r.crates_scanned, r.blocking_findings, r.warning_findings
+    ));
+
+    let mut proved_false = 0usize;
+    let mut with_unproved = 0usize;
+    let mut with_foreign = 0usize;
+    let mut with_join = 0usize;
+    let mut with_axioms = 0usize;
+    let mut with_guarantee = 0usize;
+
+    for c in &r.crates {
+        if c.guarantee_pin.as_ref().map(|g| g.checked_by_refl).unwrap_or(false) {
+            with_guarantee += 1;
+        }
+        for t in &c.build_inventory.rattle_targets {
+            if t.proved_false {
+                proved_false += 1;
+            }
+            if !t.unproved_modules.is_empty() {
+                with_unproved += 1;
+            }
+            if t.has_foreign_deps {
+                with_foreign += 1;
+            }
+            if t.used_rattle_join {
+                with_join += 1;
+            }
+            if !t.axioms.is_empty() {
+                with_axioms += 1;
+            }
+        }
+    }
+
+    out.push_str("## Build Target Inventory Summary\n\n");
+    out.push_str(&format!(
+        "| Metric | Count |\n|---|---:|\n| Crates with `Guarantee.antt` (`refl`) | {with_guarantee} |\n| Targets with `proved = False` | {proved_false} |\n| Targets with `unproved = [...]` | {with_unproved} |\n| Targets with `cc_deps`/`rust_deps` | {with_foreign} |\n| Targets using `rattle_join` | {with_join} |\n| Targets declaring `axioms = [...]` | {with_axioms} |\n\n"
+    ));
+
+    out.push_str("## Findings by Crate\n\n");
+    let mut any = false;
+    for c in &r.crates {
+        if c.findings.is_empty() {
+            continue;
+        }
+        any = true;
+        out.push_str(&format!("### `{}`\n\n", c.crate_dir));
+        for f in &c.findings {
+            out.push_str(&format!(
+                "- **[{} / {}]** `{}:{}` — {} (*{}*)\n",
+                f.severity.as_str(),
+                f.id.as_str(),
+                f.file,
+                f.line,
+                f.evidence,
+                f.threat_model_ref
+            ));
+        }
+        out.push('\n');
+    }
+    if !any {
+        out.push_str("No static or contract hazards detected.\n");
+    }
+    out
+}
