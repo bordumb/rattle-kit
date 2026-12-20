@@ -17,7 +17,8 @@ fn main() {
     }
 
     let resp = eval_frame_reference(&buf);
-    if io::stdout().write_all(&resp).is_err() {
+    let mut out = io::stdout().lock();
+    if out.write_all(&resp).is_err() || out.flush().is_err() {
         process::exit(1);
     }
 }

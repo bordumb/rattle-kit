@@ -1,0 +1,23 @@
+//! Contrasting foreign-code Rattle binary (`policy_core_ffi`, Spec 4 Stress #5).
+//!
+//! Deliberately calls an `extern "C"` Rust function so we can contrast its
+//! `.verdict.axioms` and MIR-only refinement downgrade directly against the
+//! pure `//core/attested_policy:policy_core` target.
+
+#![targets("x86_64-linux")]
+#![never_panics]
+
+extern "C" {
+    fn rattle_ffi_xor_fold(a: u64, b: u64) -> u64
+        ensures { result ≡ bit_xor a b };
+}
+
+#[never_panics]
+fn main() -> u8 {
+    let folded = unsafe { rattle_ffi_xor_fold(0x0f, 0x03) };
+    if folded == 0x0c {
+        0
+    } else {
+        1
+    }
+}

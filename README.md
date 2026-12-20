@@ -25,7 +25,8 @@ rattle-kit/
 │   ├── diff-fuzz/              # Spec 3: rattle-diff-fuzz CLI + triage engine
 │   └── attested-host/          # Spec 4: policy-boundary + rattle-verify-bundle CLIs
 ├── core/
-│   └── attested_policy/        # Spec 4: pure verified Rattle binary (policy_core)
+│   ├── attested_policy/        # Spec 4: pure verified Rattle binary (policy_core) + golden offline bundle + scripts
+│   └── attested_policy_ffi/    # Spec 4: contrasting foreign-code target (policy_core_ffi) for TCB-cliff auditing
 └── findings/                   # Minimized upstream Rattle / x86-model findings & reproducers
 ```
 

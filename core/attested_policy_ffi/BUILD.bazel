@@ -1,0 +1,22 @@
+# Intentionally contrasting foreign-code target (Spec 4 Stress #5).
+#
+# Unlike `//core/attested_policy:policy_core` (pure Rattle, full `IsBuiltFrom`),
+# adding `rust_deps` routes this target through `_conditional_binary` (MIR-only
+# verdict + foreign axioms + system linker/libc). Spec 1 (`rattle-tcb-audit`)
+# MUST detect `has_foreign_deps = true` and reject it under `strict_zero` policy.
+
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+load("@rules_rust//rust:defs.bzl", "rust_library")
+
+rust_library(
+    name = "ffi_helper",
+    srcs = ["ffi_helper/src/lib.rs"],
+    edition = "2021",
+)
+
+rattle_binary(
+    name = "policy_core_ffi",
+    srcs = glob(["src/**/*.rt"]),
+    rust_deps = [":ffi_helper"],
+    deps = ["@rattle//library/std"],
+)

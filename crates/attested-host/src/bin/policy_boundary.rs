@@ -8,10 +8,13 @@
 //!    `PolicyRequestFrame` and reading exact 64B `PolicyResponseFrame` (exit 13 on core failure)
 //! 5. Emit facts-only `execution-receipt/v1` JSON (never emits a verdict)
 
+use rattle_attested_host::diff_harness::{generate_adversarial_corpus, run_policy_diff_matrix};
 use rattle_attested_host::envelope::{parse_pubkey_text, parse_state_json, ApprovalEnvelope};
+use rattle_attested_host::portability::probe_current_host_portability;
 use rattle_attested_host::receipt::{
     probe_containment_baseline, probe_host_facts, ExecutionReceipt, RECEIPT_SCHEMA_VERSION,
 };
+use rattle_attested_host::runtime_stress::run_runtime_precondition_probes;
 use rattle_attested_host::sha256::Sha256Digest;
 use rattle_attested_host::wire::PolicyResponseFrame;
 use rattle_attested_host::{GatewayExitCode, REQUEST_FRAME_BYTES, RESPONSE_FRAME_BYTES};
@@ -59,22 +62,148 @@ fn main() {
         print_usage();
         process::exit(if args.len() >= 2 { 0 } else { 2 });
     }
-    if args[1] != "run" {
-        eprintln!("policy-boundary: unknown subcommand {:?}", args[1]);
-        print_usage();
-        process::exit(GatewayExitCode::InputError as i32);
-    }
-
-    let parsed = match parse_run_args(&args[2..]) {
-        Ok(a) => a,
-        Err(msg) => {
-            eprintln!("policy-boundary: {msg}");
+    match args[1].as_str() {
+        "run" => {
+            let parsed = match parse_run_args(&args[2..]) {
+                Ok(a) => a,
+                Err(msg) => {
+                    eprintln!("policy-boundary: {msg}");
+                    process::exit(GatewayExitCode::InputError as i32);
+                }
+            };
+            process::exit(run_gateway(parsed) as i32);
+        }
+        "probe-host" => {
+            let report = probe_current_host_portability();
+            let rendered = report.to_json_string();
+            if args.len() >= 4 && args[2] == "--out-json" {
+                if let Err(e) = fs::write(&args[3], &rendered) {
+                    eprintln!("policy-boundary: failed writing {}: {e}", args[3]);
+                    process::exit(GatewayExitCode::InputError as i32);
+                }
+            } else {
+                print!("{rendered}");
+            }
+            process::exit(GatewayExitCode::Success as i32);
+        }
+        "diff-check" => {
+            process::exit(run_diff_check_cli(&args[2..]));
+        }
+        "stress-runtime" => {
+            process::exit(run_stress_runtime_cli(&args[2..]));
+        }
+        other => {
+            eprintln!("policy-boundary: unknown subcommand {other:?}");
+            print_usage();
             process::exit(GatewayExitCode::InputError as i32);
         }
-    };
+    }
+}
 
-    let code = run_gateway(parsed);
-    process::exit(code as i32);
+fn run_diff_check_cli(args: &[String]) -> i32 {
+    let mut core_bin: Option<PathBuf> = None;
+    let mut alt_bin: Option<PathBuf> = None;
+    let mut x86_run: Option<PathBuf> = None;
+    let mut seed: u64 = 20261220;
+    let mut mutated: usize = 32;
+    let mut out_json: Option<PathBuf> = None;
+
+    let mut i = 0;
+    while i < args.len() {
+        let flag = args[i].as_str();
+        let Some(val) = args.get(i + 1) else {
+            eprintln!("policy-boundary diff-check: missing value for {flag}");
+            return GatewayExitCode::InputError as i32;
+        };
+        match flag {
+            "--core-bin" => core_bin = Some(PathBuf::from(val)),
+            "--alt-core-bin" => alt_bin = Some(PathBuf::from(val)),
+            "--x86-run" => x86_run = Some(PathBuf::from(val)),
+            "--seed" => match val.parse::<u64>() {
+                Ok(n) => seed = n,
+                Err(_) => {
+                    eprintln!("policy-boundary diff-check: invalid --seed {val:?}");
+                    return GatewayExitCode::InputError as i32;
+                }
+            },
+            "--mutated" => match val.parse::<usize>() {
+                Ok(n) => mutated = n,
+                Err(_) => {
+                    eprintln!("policy-boundary diff-check: invalid --mutated {val:?}");
+                    return GatewayExitCode::InputError as i32;
+                }
+            },
+            "--out-json" => out_json = Some(PathBuf::from(val)),
+            other => {
+                eprintln!("policy-boundary diff-check: unknown flag {other:?}");
+                return GatewayExitCode::InputError as i32;
+            }
+        }
+        i += 2;
+    }
+
+    let Some(core_bin) = core_bin else {
+        eprintln!("policy-boundary diff-check: missing required --core-bin");
+        return GatewayExitCode::InputError as i32;
+    };
+    let cases = generate_adversarial_corpus(seed, mutated);
+    match run_policy_diff_matrix(&core_bin, alt_bin.as_deref(), x86_run.as_deref(), &cases) {
+        Ok(report) => {
+            let rendered = report.to_json_string();
+            if let Some(p) = out_json {
+                if let Err(e) = fs::write(&p, &rendered) {
+                    eprintln!("policy-boundary diff-check: write error: {e}");
+                    return GatewayExitCode::InputError as i32;
+                }
+            } else {
+                print!("{rendered}");
+            }
+            if report.passed() {
+                0
+            } else {
+                GatewayExitCode::CoreExecutionFailed as i32
+            }
+        }
+        Err(e) => {
+            eprintln!("policy-boundary diff-check: {e}");
+            GatewayExitCode::CoreExecutionFailed as i32
+        }
+    }
+}
+
+fn run_stress_runtime_cli(args: &[String]) -> i32 {
+    if args.len() < 2 || args[0] != "--core-bin" {
+        eprintln!("Usage: policy-boundary stress-runtime --core-bin <PATH> [--out-json <FILE>]");
+        return GatewayExitCode::InputError as i32;
+    }
+    let core_bin = PathBuf::from(&args[1]);
+    let out_json = if args.len() >= 4 && args[2] == "--out-json" {
+        Some(PathBuf::from(&args[3]))
+    } else {
+        None
+    };
+    match run_runtime_precondition_probes(&core_bin) {
+        Ok(report) => {
+            let rendered = report.to_json_string();
+            if let Some(p) = out_json {
+                if let Err(e) = fs::write(&p, &rendered) {
+                    eprintln!("policy-boundary stress-runtime: write error: {e}");
+                    return GatewayExitCode::InputError as i32;
+                }
+            } else {
+                print!("{rendered}");
+            }
+            if report.all_clean() {
+                0
+            } else {
+                GatewayExitCode::CoreExecutionFailed as i32
+            }
+        }
+        Err(e) => {
+            eprintln!("policy-boundary stress-runtime: {e}");
+            GatewayExitCode::CoreExecutionFailed as i32
+        }
+    }
 }
 
 fn run_gateway(args: RunArgs) -> GatewayExitCode {
@@ -361,15 +490,10 @@ fn parse_run_args(args: &[String]) -> Result<RunArgs, String> {
 
 fn print_usage() {
     eprintln!(
-        "Usage: policy-boundary run \\\n  \
-         --core-bin <PATH> \\\n  \
-         --expected-core-sha256 <HEX> \\\n  \
-         --envelope <FILE.json> \\\n  \
-         --pubkey <FILE.pub> \\\n  \
-         --state-in <FILE.json> \\\n  \
-         --out-receipt <FILE.json> \\\n  \
-         [--out-frame <FILE.bin>] \\\n  \
-         [--seccomp-mode <enforce|audit-only>] \\\n  \
-         [--landlock-mode <enforce|disabled>]"
+        "Usage:\n  \
+         policy-boundary run --core-bin <PATH> --expected-core-sha256 <HEX> --envelope <FILE.json> --pubkey <FILE.pub> --state-in <FILE.json> --out-receipt <FILE.json> [--out-frame <FILE.bin>] [--seccomp-mode <enforce|audit-only>] [--landlock-mode <enforce|disabled>]\n  \
+         policy-boundary diff-check --core-bin <PATH> [--alt-core-bin <PATH>] [--x86-run <PATH>] [--seed <N>] [--mutated <N>] [--out-json <FILE>]\n  \
+         policy-boundary stress-runtime --core-bin <PATH> [--out-json <FILE>]\n  \
+         policy-boundary probe-host [--out-json <FILE>]"
     );
 }

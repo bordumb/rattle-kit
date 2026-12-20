@@ -4,10 +4,14 @@
 //! (`PolicyRequestFrame` = 256B, `PolicyResponseFrame` = 64B),
 //! `execution-receipt/v1`, and `rattle-unified-verdict/v1` schema definitions.
 
+pub mod diff_harness;
 pub mod ed25519;
 pub mod envelope;
 pub mod json;
+pub mod mutations;
+pub mod portability;
 pub mod receipt;
+pub mod runtime_stress;
 pub mod sha256;
 pub mod verifier;
 pub mod wire;
