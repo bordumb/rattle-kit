@@ -755,3 +755,27 @@ fn vectors_v6_v7_v8_and_strict_machine_claim_fail_closed_with_exact_exit_codes()
 
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn checked_in_golden_offline_bundle_verifies_byte_identically() {
+    let root = workspace_root();
+    let golden = root.join("core/attested_policy/golden_offline");
+    let tcb_raw = fs::read(golden.join("tcb-report.json")).expect("golden tcb");
+    let env_raw = fs::read(golden.join("v1_allow_envelope.json")).expect("golden env");
+    let pub_text = fs::read_to_string(golden.join("root.pub")).expect("golden pub");
+    let state_text = fs::read_to_string(golden.join("state_in.json")).expect("golden state");
+    let receipt_raw = fs::read(golden.join("execution-receipt.json")).expect("golden receipt");
+    let expected = fs::read_to_string(golden.join("expected_verdict.json")).expect("expected");
+
+    let verdict = verify_bundle(VerifyInputs {
+        tcb_report_raw: &tcb_raw,
+        envelope_raw: &env_raw,
+        pubkey_text: &pub_text,
+        state_in_text: &state_text,
+        receipt_raw: &receipt_raw,
+        strict_machine_claim: true,
+    })
+    .expect("golden verify");
+    assert_eq!(verdict.exit_code, VerifierExitCode::VerifiedAccept);
+    assert_eq!(verdict.to_json_string(), expected);
+}

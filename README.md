@@ -29,19 +29,30 @@ rattle-kit/
 └── findings/                   # Minimized upstream Rattle / x86-model findings & reproducers
 ```
 
-## Quick Start (Host Tools)
+## Quick Start (Zero Third-Party Crates, 100% Offline-Testable)
 
-The Rust workspace builds offline on macOS and Linux (no `rattle/build/rattle` required for offline Spec 1 auditing or Spec 4 bundle verification):
+The entire Rust workspace (`rattle-tcb-audit`, `rattle-diff-fuzz`, `policy-boundary`, `rattle-verify-bundle`) uses pure Rust `std` with **zero third-party Cargo dependencies** and builds offline on macOS and Linux in under 3 seconds:
 
 ```sh
-cargo check --workspace
-cargo test --workspace
+cargo test --release --workspace
 ```
 
-For live Rattle builds and `x86-run` fuzzing, run on **x86-64 Linux** with a sibling `../rattle` checkout built per `../rattle/rattle/README.md` and `../rattle/x86-model/README.md`:
+### 60-Second End-to-End Spec 1 + Spec 4 Demo (macOS or Linux)
 
 ```sh
-bazel build --nobuild //core/attested_policy:policy_core
+./core/attested_policy/scripts/run_demo_vectors.sh --offline-demo
+```
+
+This runs Spec 1 static auditing over `core/attested_policy/`, replays the checked-in `core/attested_policy/golden_offline/` bundle through `rattle-verify-bundle --strict-machine-claim`, and executes the full 8-vector fail-closed matrix (V1–V8) + cross-crate Spec 1 → Spec 4 pipeline tests.
+
+### Live x86-64 Linux Fuzzing (`rattle-diff-fuzz`) & Upstream Finding
+
+Running `rattle-diff-fuzz` and adversarial x86-64/Linux probes live against `anthropics/rattle`'s `x86-run` on an ephemeral Fly.io AMD EPYC x86-64 VM (`scripts/fly_fuzz.sh`) surfaced a concrete vectored-I/O `Param.buffer`/`importIovec` `UIO_MAXIOV` divergence (`writev`/`readv`/`pwritev2` returning `-EFAULT` instead of Linux `-EINVAL`), submitted upstream as [`anthropics/rattle#346`](https://github.com/anthropics/rattle/pull/346).
+
+For live Rattle builds and `x86-run` fuzzing on x86-64 Linux with a sibling `../rattle` checkout built per `../rattle/rattle/README.md` and `../rattle/x86-model/README.md`:
+
+```sh
+bazel build --define checked=off //core/attested_policy:policy_core
 ```
 
 ## License

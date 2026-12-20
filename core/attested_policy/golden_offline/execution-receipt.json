@@ -1,0 +1,21 @@
+{
+  "containment": {
+    "fds_0_1_2_open": true,
+    "landlock_enforced": true,
+    "rlimits_within_headroom": true,
+    "seccomp_enforced": true,
+    "tracer_pid_zero": true
+  },
+  "core_exit_code": 0,
+  "executable_sha256": "ad3783d0d19316908c239498600d2780971667e14c44607c30407d1559431d89",
+  "host": {
+    "arch": "x86_64",
+    "cpu_v3_ready": true,
+    "uname_release": "6.18.66"
+  },
+  "schema_version": "execution-receipt/v1",
+  "stdin_sha256": "805f5a4fafd5b97f88fd0e469874d0794b9fd521ea2f617107de0250732b2fe5",
+  "stdout_hex": "52545231010001002a000000000000000000000000000000e9030000000000000300000000000000b8a7063225c4cdfe224509c296d658fad9a7105a1daf1d26",
+  "stdout_len": 64,
+  "stdout_sha256": "06b930b46a08a77470555d6aec6bf6820f1e7367a4db7819dbe18c8cf73ed6e9"
+}

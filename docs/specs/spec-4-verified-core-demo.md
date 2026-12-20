@@ -1,6 +1,6 @@
 # Spec 4 — "Verified Core + Attested Boundary" Reference Demo
 
-- **Status**: Draft (Spec-Writing Phase)
+- **Status**: Implemented (v0.1 — M1–M4 complete; live Bazel `policy_core` proof-check & Linux seccomp capture await x86-64 Linux with `rattle/build/rattle`)
 - **Upstream Target**: `anthropics/rattle` (pinned baseline commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, consumed via `MODULE.bazel` `local_path_override -> ../rattle/rattle`)
 - **Workspace Paths in `rattle-kit`**:
   1. `core/attested_policy/` — `policy_core`, pure zero-axiom end-to-end verified Rattle binary (`rattle_binary`)
