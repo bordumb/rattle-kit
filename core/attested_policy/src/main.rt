@@ -1,14 +1,420 @@
 //! Verified capability-attenuated policy state-transition core (`policy_core`).
 //!
-//! Scaffold placeholder for Spec 4 M1 (`docs/specs/spec-4-verified-core-demo.md`).
-//! Target posture: `#[never_panics]`, `#[total]` transition core, zero foreign code,
-//! zero axioms, heap-OOM excluded via `limited_to`, and framed stdin(0)/stdout(1) I/O.
+//! Spec 4 (`docs/specs/spec-4-verified-core-demo.md`):
+//! - Zero foreign code (`cc_deps = None`, `rust_deps = None`) -> preserves full `IsBuiltFrom`
+//! - Zero logic/foreign axioms
+//! - `#[never_panics]`, `#[total]` transition core, zero heap allocation
+//! - `limited_to (λ _. all_but runs_out_of_heap)` closes the trivial OOM-abort loophole
+//! - Framed binary IPC: exact 256-byte `PolicyRequestFrame` on fd 0 -> exact 64-byte `PolicyResponseFrame` on fd 1
 
 #![targets("x86_64-linux")]
 #![never_panics]
 
-fn main() -> u8
-    ensures { result ≡ 0 }
+use std::io::{self, Errno};
+
+const INPUT_FD: u32 = 0;
+const OUTPUT_FD: u32 = 1;
+
+const REQ_LEN: usize = 256;
+const RESP_LEN: usize = 64;
+const MAX_HOPS: usize = 8;
+
+const OP_EVAL_ACTION: u8 = 1;
+const OP_REVOKE: u8 = 2;
+
+const DEC_DENY: u8 = 0;
+const DEC_ALLOW: u8 = 1;
+
+const REASON_OK: u8 = 0;
+const REASON_MALFORMED: u8 = 1;
+const REASON_UNSUPPORTED_VERSION: u8 = 2;
+const REASON_REVOKED: u8 = 3;
+const REASON_SEQ_MISMATCH: u8 = 4;
+const REASON_EXPIRED: u8 = 5;
+const REASON_CAP_INSUFFICIENT: u8 = 6;
+const REASON_SEQ_OVERFLOW: u8 = 7;
+
+const U64_MAX: u64 = 18446744073709551615;
+
+#[derive(Copy, Clone)]
+struct PolicyState {
+    next_seq: u64,
+    revoked: u8,
+    last_action_id: u64,
+}
+
+#[derive(Copy, Clone)]
+struct StepOutput {
+    decision: u8,
+    reason: u8,
+    next_state: PolicyState,
+    effective_caps: u64,
+}
+
+#[total]
+fn read_u16_le(buf: &[u8; 256], off: usize) -> u16
+    requires { off + 2 ≤ 256 }
+    ensures { result ≡ specs.u16_le buf.now off }
 {
-    0
+    (buf[off] as u16) | ((buf[off + 1] as u16) << 8)
+}
+
+#[total]
+fn read_u64_le(buf: &[u8; 256], off: usize) -> u64
+    requires { off + 8 ≤ 256 }
+    ensures { result ≡ specs.u64_le buf.now off }
+{
+    (buf[off] as u64)
+        | ((buf[off + 1] as u64) << 8)
+        | ((buf[off + 2] as u64) << 16)
+        | ((buf[off + 3] as u64) << 24)
+        | ((buf[off + 4] as u64) << 32)
+        | ((buf[off + 5] as u64) << 40)
+        | ((buf[off + 6] as u64) << 48)
+        | ((buf[off + 7] as u64) << 56)
+}
+
+#[total]
+fn write_u64_le(out: &mut [u8; 64], off: usize, val: u64)
+    requires { off + 8 ≤ 64 }
+    ensures { specs.u64_le out.new off ≡ val }
+{
+    out[off] = (val & 255) as u8;
+    out[off + 1] = ((val >> 8) & 255) as u8;
+    out[off + 2] = ((val >> 16) & 255) as u8;
+    out[off + 3] = ((val >> 24) & 255) as u8;
+    out[off + 4] = ((val >> 32) & 255) as u8;
+    out[off + 5] = ((val >> 40) & 255) as u8;
+    out[off + 6] = ((val >> 48) & 255) as u8;
+    out[off + 7] = ((val >> 56) & 255) as u8;
+}
+
+#[total]
+fn all_zero_range(buf: &[u8; 256], start: usize, end: usize) -> bool
+    requires { start ≤ end × end ≤ 256 }
+    ensures { result ≡ specs.all_zero buf.now start end }
+{
+    let mut i = start;
+    while i < end {
+        if buf[i] != 0 {
+            return false;
+        }
+        i += 1;
+    }
+    true
+}
+
+/// P1: Capability attenuation loop — intersects `root_caps` with `hop_masks[0..hop_count]`.
+#[total]
+fn attenuate_caps(root_caps: u64, hop_masks: &[u64; 8], hop_count: usize) -> u64
+    requires { hop_count ≤ 8 }
+    ensures { result ≡ specs.attenuate root_caps hop_masks.now hop_count }
+    ensures monotone_root { bit_and result root_caps ≡ result }
+{
+    let mut eff = root_caps;
+    let mut i: usize = 0;
+    while i < hop_count {
+        eff = eff & hop_masks[i];
+        i += 1;
+    }
+    eff
+}
+
+/// Pure, total state-transition evaluator proving P1–P4 (attenuation monotonicity,
+/// authorization soundness, denial non-mutation, and revocation irreversibility).
+#[total]
+fn eval_step(
+    op: u8,
+    state: PolicyState,
+    effective_caps: u64,
+    req_caps: u64,
+    req_seq: u64,
+    req_action_id: u64,
+    now_epoch: u64,
+    expiry_epoch: u64,
+) -> StepOutput
+    ensures deny_non_mutation {
+        result.decision ≡ types.DEC_DENY →
+            (result.next_state.next_seq ≡ state.next_seq)
+            × (result.next_state.revoked ≡ state.revoked)
+            × (result.next_state.last_action_id ≡ state.last_action_id)
+    }
+    ensures revoke_irreversible {
+        state.revoked ≡ 1 →
+            (result.decision ≡ types.DEC_DENY) × (result.next_state.revoked ≡ 1)
+    }
+    ensures allow_eval_sound {
+        (op ≡ types.OP_EVAL_ACTION × result.decision ≡ types.DEC_ALLOW) →
+            (state.revoked ≡ 0)
+            × (req_seq ≡ state.next_seq)
+            × (state.next_seq < types.U64_MAX)
+            × (now_epoch ≤ expiry_epoch)
+            × (req_caps ≢ 0)
+            × (bit_and req_caps effective_caps ≡ req_caps)
+    }
+{
+    if state.revoked != 0 {
+        return StepOutput {
+            decision: DEC_DENY,
+            reason: REASON_REVOKED,
+            next_state: state,
+            effective_caps,
+        };
+    }
+    if req_seq != state.next_seq {
+        return StepOutput {
+            decision: DEC_DENY,
+            reason: REASON_SEQ_MISMATCH,
+            next_state: state,
+            effective_caps,
+        };
+    }
+    if state.next_seq == U64_MAX {
+        return StepOutput {
+            decision: DEC_DENY,
+            reason: REASON_SEQ_OVERFLOW,
+            next_state: state,
+            effective_caps,
+        };
+    }
+    if now_epoch > expiry_epoch {
+        return StepOutput {
+            decision: DEC_DENY,
+            reason: REASON_EXPIRED,
+            next_state: state,
+            effective_caps,
+        };
+    }
+
+    if op == OP_REVOKE {
+        return StepOutput {
+            decision: DEC_ALLOW,
+            reason: REASON_OK,
+            next_state: PolicyState {
+                next_seq: state.next_seq + 1,
+                revoked: 1,
+                last_action_id: state.last_action_id,
+            },
+            effective_caps,
+        };
+    }
+
+    if op == OP_EVAL_ACTION {
+        if req_caps == 0 || (req_caps & effective_caps) != req_caps {
+            return StepOutput {
+                decision: DEC_DENY,
+                reason: REASON_CAP_INSUFFICIENT,
+                next_state: state,
+                effective_caps,
+            };
+        }
+        return StepOutput {
+            decision: DEC_ALLOW,
+            reason: REASON_OK,
+            next_state: PolicyState {
+                next_seq: state.next_seq + 1,
+                revoked: 0,
+                last_action_id: req_action_id,
+            },
+            effective_caps,
+        };
+    }
+
+    StepOutput {
+        decision: DEC_DENY,
+        reason: REASON_MALFORMED,
+        next_state: state,
+        effective_caps: 0,
+    }
+}
+
+#[total]
+fn encode_response(step: StepOutput, digest_src: &[u8; 256], has_full_frame: bool) -> [u8; 64]
+    ensures { length result ≡ 64 }
+{
+    let mut out = [0u8; 64];
+    out[0] = 82; // 'R'
+    out[1] = 84; // 'T'
+    out[2] = 82; // 'R'
+    out[3] = 49; // '1'
+    out[4] = 1;  // version LE low
+    out[5] = 0;  // version LE high
+    out[6] = step.decision;
+    out[7] = step.reason;
+    write_u64_le(&mut out, 8, step.next_state.next_seq);
+    out[16] = step.next_state.revoked;
+    write_u64_le(&mut out, 24, step.next_state.last_action_id);
+    write_u64_le(&mut out, 32, step.effective_caps);
+    if has_full_frame {
+        let mut i: usize = 0;
+        while i < 24 {
+            out[40 + i] = digest_src[144 + i];
+            i += 1;
+        }
+    }
+    out
+}
+
+#[total]
+fn eval_frame_bytes(buf: &[u8; 256], valid_len: bool) -> [u8; 64]
+    ensures { length result ≡ 64 }
+{
+    let zero_state = PolicyState {
+        next_seq: 0,
+        revoked: 0,
+        last_action_id: 0,
+    };
+    if !valid_len {
+        return encode_response(
+            StepOutput {
+                decision: DEC_DENY,
+                reason: REASON_MALFORMED,
+                next_state: zero_state,
+                effective_caps: 0,
+            },
+            buf,
+            false,
+        );
+    }
+
+    let state = PolicyState {
+        next_seq: read_u64_le(buf, 8),
+        revoked: buf[16],
+        last_action_id: read_u64_le(buf, 24),
+    };
+
+    // Magic b"RTP1"
+    if buf[0] != 82 || buf[1] != 84 || buf[2] != 80 || buf[3] != 49 {
+        return encode_response(
+            StepOutput {
+                decision: DEC_DENY,
+                reason: REASON_MALFORMED,
+                next_state: state,
+                effective_caps: 0,
+            },
+            buf,
+            true,
+        );
+    }
+
+    let version = read_u16_le(buf, 4);
+    if version != 1 {
+        return encode_response(
+            StepOutput {
+                decision: DEC_DENY,
+                reason: REASON_UNSUPPORTED_VERSION,
+                next_state: state,
+                effective_caps: 0,
+            },
+            buf,
+            true,
+        );
+    }
+
+    let op = buf[6];
+    let hop_count = buf[7] as usize;
+    if (op != OP_EVAL_ACTION && op != OP_REVOKE)
+        || hop_count > MAX_HOPS
+        || (state.revoked != 0 && state.revoked != 1)
+        || !all_zero_range(buf, 17, 24)
+        || !all_zero_range(buf, 176, 256)
+    {
+        return encode_response(
+            StepOutput {
+                decision: DEC_DENY,
+                reason: REASON_MALFORMED,
+                next_state: state,
+                effective_caps: 0,
+            },
+            buf,
+            true,
+        );
+    }
+
+    let mut hop_masks = [0u64; 8];
+    let mut h: usize = 0;
+    while h < MAX_HOPS {
+        let mask = read_u64_le(buf, 40 + h * 8);
+        if h >= hop_count && mask != 0 {
+            return encode_response(
+                StepOutput {
+                    decision: DEC_DENY,
+                    reason: REASON_MALFORMED,
+                    next_state: state,
+                    effective_caps: 0,
+                },
+                buf,
+                true,
+            );
+        }
+        hop_masks[h] = mask;
+        h += 1;
+    }
+
+    let root_caps = read_u64_le(buf, 32);
+    let effective_caps = attenuate_caps(root_caps, &hop_masks, hop_count);
+    let req_caps = read_u64_le(buf, 104);
+    let req_seq = read_u64_le(buf, 112);
+    let req_action_id = read_u64_le(buf, 120);
+    let now_epoch = read_u64_le(buf, 128);
+    let expiry_epoch = read_u64_le(buf, 136);
+
+    let step = eval_step(
+        op,
+        state,
+        effective_caps,
+        req_caps,
+        req_seq,
+        req_action_id,
+        now_epoch,
+        expiry_epoch,
+    );
+    encode_response(step, buf, true)
+}
+
+fn write_all(mut bytes: &[u8]) -> Result<(), Errno>
+    always io { specs.Own specs.PolicyIo io.log }
+    ensures io { elim result [ Ok _ ↦ specs.WroteAll io.new | Err _ ↦ specs.HasFailed io.new ] }
+{
+    while bytes.len() > 0 {
+        let written = io::write(OUTPUT_FD, bytes)?;
+        bytes = bytes.split_at(written).1;
+    }
+    Ok(())
+}
+
+fn run_once() -> Result<(), Errno>
+    always io { specs.Own specs.PolicyIo io.log }
+    ensures io { elim result [ Ok _ ↦ specs.WroteAll io.new | Err _ ↦ specs.HasFailed io.new ] }
+{
+    let mut buf = [0u8; 256];
+    let mut got: usize = 0;
+    while got < REQ_LEN {
+        let n = io::read(INPUT_FD, buf.split_at_mut(got).1)?;
+        if n == 0 {
+            let resp = eval_frame_bytes(&buf, false);
+            write_all(&resp)?;
+            return Ok(());
+        }
+        got += n;
+    }
+
+    // Probe for smuggling: a 257th byte triggers fail-closed MALFORMED
+    let mut extra = [0u8; 1];
+    let trailing = io::read(INPUT_FD, &mut extra)?;
+    let resp = eval_frame_bytes(&buf, trailing == 0);
+    write_all(&resp)?;
+    Ok(())
+}
+
+#[never_panics]
+fn main() -> u8
+    always io { specs.Own specs.PolicyIo io.log }
+    ensures io { specs.Exits result (specs.all_calls io.log) }
+    spec { λ run. limited_to (λ _. all_but runs_out_of_heap) this-clauses run }
+{
+    match run_once() {
+        Ok(()) => 0,
+        Err(_) => 1,
+    }
 }

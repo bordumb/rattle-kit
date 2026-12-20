@@ -1,0 +1,59 @@
+{
+  "core_decision": {
+    "decision": "ALLOW",
+    "effective_cap_mask": "0x0000000000000003",
+    "next_last_action_id": 1001,
+    "next_revoked": false,
+    "next_seq": 42,
+    "reason_code": "OK"
+  },
+  "exit_code": 0,
+  "layers": {
+    "authorization_and_binding": {
+      "envelope_sha256": "b8a7063225c4cdfe224509c296d658fad9a7105a1daf1d26f189b2bc10c2495b",
+      "failure_reasons": [],
+      "recomputed_stdin_sha256": "805f5a4fafd5b97f88fd0e469874d0794b9fd521ea2f617107de0250732b2fe5",
+      "response_digest_prefix_matches": true,
+      "root_pubkey_sha256": "79fb38ef414ebed57f2f3a5ba81799ed7a357623cdb1e363a724a4bb9d92bfc4",
+      "signatures_verified": 3,
+      "status": "PASS",
+      "stdin_binding_matches": true
+    },
+    "code_and_proof": {
+      "axiom_count": 0,
+      "binary_refinement": "FULL_EXECUTABLE_IS_BUILT_FROM",
+      "checker_independence": "ANTT_CORE_BOTH",
+      "executable_sha256": "ad3783d0d19316908c239498600d2780971667e14c44607c30407d1559431d89",
+      "failure_reasons": [],
+      "guarantee_pinned_by_refl": true,
+      "heap_oom_excluded": true,
+      "status": "PASS",
+      "tcb_report_sha256": "8ef671008e01ddde200aa0a40b9180d04ec5aa361ce4007b44cb5e94beec66ab"
+    },
+    "machine_claim_alignment": {
+      "host_cpu_v3_ready": true,
+      "host_kernel": "6.18.66",
+      "status": "MATCHES_6_18_X86_V3",
+      "strict_mode": true
+    },
+    "runtime_containment": {
+      "core_exit_code": 0,
+      "failure_reasons": [],
+      "fds_0_1_2_open": true,
+      "landlock_enforced": true,
+      "rlimits_within_headroom": true,
+      "seccomp_enforced": true,
+      "status": "PASS",
+      "tracer_pid_zero": true
+    }
+  },
+  "not_proved_or_out_of_scope": [
+    "Correctness of policy-boundary gateway beyond independently re-checked transcript/signature bindings (host OS root can forge execution-receipt.json without hardware TEE attestation)",
+    "Ed25519 library implementation and root key custody",
+    "Rattle frontend (source -> MIR), AnTT elaborator, and Linux kernel / seccomp / Landlock implementation correctness",
+    "Stack-overflow abort freedom (allowed by Rattle backend theorem; mitigated empirically via fixed stack budget test)",
+    "Side channels, timing, and external persistence of state_in across invocations"
+  ],
+  "schema_version": "rattle-unified-verdict/v1",
+  "verdict": "VERIFIED_ACCEPT"
+}

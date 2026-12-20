@@ -1,0 +1,115 @@
+{
+  "facets": {
+    "axiom_and_ffi_surface": {
+      "custom_rattle_logic_libraries": [],
+      "foreign_axioms": [],
+      "logic_axioms": [],
+      "native_extensions": [
+        "nat"
+      ],
+      "status": "ZERO_AXIOMS"
+    },
+    "binary_refinement": {
+      "elf_audit": {
+        "dt_needed": [],
+        "foreign_shims_linked": [],
+        "has_nx_stack": true,
+        "has_relro": false,
+        "is_static_self_contained": true,
+        "musl_or_libc_linked": false,
+        "pt_interp": null
+      },
+      "executable_path": "crates/tcb-audit/fixtures/clean_frugal/binary.elf",
+      "executable_sha256": "ad3783d0d19316908c239498600d2780971667e14c44607c30407d1559431d89",
+      "max_type_depth": "default",
+      "optimization_profile": "o3",
+      "processor_target": "x86-64-v3",
+      "stack_and_heap_abort_caveat": {
+        "heap_oom_excluded_by_main_limit": true,
+        "stack_overflow_allowed_by_theorem": true,
+        "type_depth_abort_possible": true
+      },
+      "status": "FULL_EXECUTABLE_IS_BUILT_FROM"
+    },
+    "checker_independence": {
+      "antt_core_exit_code": 0,
+      "content_hashes_sha256": "5f90454b5b5fc7898a05df0cce76a60158b1c3e5753f04695a40bd591361c737",
+      "elaborator_unverified_assumption": true,
+      "kernels_executed": [
+        "new",
+        "proved"
+      ],
+      "known_open_soundness_rows_in_scope": [],
+      "shown_theorem": null,
+      "status": "ANTT_CORE_BOTH"
+    },
+    "environment_assumptions": {
+      "io_and_termination_posture": {
+        "allows_file_present": false,
+        "main_has_io_contract": false,
+        "main_never_panics": true,
+        "main_total": false
+      },
+      "isa_assumption": "x86-64-v3 (Intel Haswell/Gracemont+ or AMD Zen+, no newer CPUID feature leaves, no SEV/TDX)",
+      "kernel_assumption": "Linux 6.18.63-6.18.66 intended semantics (x86-model/x86-user/docs/CLAIM.md L1-L21, U1-U13)",
+      "status": "OPEN_UNCHECKED_AT_RUNTIME",
+      "unchecked_runtime_preconditions": [
+        "fds 0, 1, 2 open at execve startup",
+        "no debugger/tracer attached (U7)",
+        "no writes to /proc/self/mem or special files (U1, U2)",
+        "seccomp does not block runtime syscalls (mremap, madvise, sched_yield, pwritev2)",
+        "only covered signals delivered (SIGKILL or subscribed signals)",
+        "vDSO stack <= 4088 bytes and matches syscall semantics (L11)",
+        "Lean x86-model assumed equivalent to AnTT x86-model copy"
+      ]
+    },
+    "proof_acceptance": {
+      "antt_trust_clean": true,
+      "antt_verdict": "accepted",
+      "bazel_proved_attr": true,
+      "guarantee_pin": {
+        "checked_by_refl": true,
+        "file": "core/attested_policy/proofs/Guarantee.antt",
+        "main_guarantee_sha256": "3b3eeffec068d8e2c67b0c5bcad3e8ad1b5eb44c5de16509c32dd96261c3c9bc",
+        "present": true
+      },
+      "kernel_items_on_trust": 0,
+      "modules_in_part": [],
+      "modules_loaded_from_cache": [],
+      "status": "ACCEPTED_CLEAN",
+      "unproved_modules": [],
+      "used_checked_take": false,
+      "used_rattle_join": false
+    },
+    "static_and_contract_hazards": {
+      "findings": [],
+      "status": "CLEAN"
+    }
+  },
+  "metadata": {
+    "antt_kernel_build": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+    "antt_version": "0.1.0-preview",
+    "mode": "offline",
+    "rattle_binary_sha256": null,
+    "rattle_bootstrap_status": "UNVERIFIED_LINKS_ANTT_MUSL",
+    "target": "//core/attested_policy:policy_core",
+    "tool_version": "0.1.0",
+    "workspace_commit": "3237c1496bb7566637d2bacf51c67d8c984d4e56",
+    "workspace_dirty": false
+  },
+  "not_proved_or_out_of_scope": [
+    "Rattle source-to-MIR frontend correctness (no formal surface semantics)",
+    "AnTT elaborator faithfulness (source text -> core term; mitigated only by inspecting antt print / Guarantee.antt)",
+    "rattle compiler binary bootstrap equivalence (links AnTT + musl unless rechecked via bootstrap/recheck/recheck.sh)",
+    "Hardware/CPU errata (x86-model/x86/docs/ERRATA.md) and real Linux kernel conformance to Linux.kernel model",
+    "Liveness/progress against stack or resource exhaustion, timing/memory bounds, and side channels",
+    "Hostile build machine, compromised Bazel modules, or SHA-256 collisions"
+  ],
+  "policy_evaluation": {
+    "exit_code": 0,
+    "failed_gates": [],
+    "passed": true,
+    "policy_file_sha256": "3ad5122e4ad08095eaa14fddee5feb4914830cb0379cae38d9ca5aebdcc3118d"
+  },
+  "schema_version": "rattle-tcb-report/v1"
+}

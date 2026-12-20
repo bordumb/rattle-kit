@@ -110,8 +110,10 @@ fn delta_minimizer_shrinks_2048b_input_to_4b_trigger_without_triage_drift() {
     box_init.insert("junk1.txt".to_owned(), b"unused1".to_vec());
     box_init.insert("junk2.txt".to_owned(), b"unused2".to_vec());
 
-    let mut launch = LaunchManifest::default();
-    launch.argv = vec!["--unused-1".to_owned(), "--unused-2".to_owned()];
+    let launch = LaunchManifest {
+        argv: vec!["--unused-1".to_owned(), "--unused-2".to_owned()],
+        ..LaunchManifest::default()
+    };
 
     let case = FuzzCase {
         id: "t1-big".to_owned(),
@@ -224,7 +226,8 @@ fn campaign_end_to_end_exits_10_on_canary_1_and_0_on_noise_and_11_on_3way_mir() 
         x86_run_sha256: Sha256Digest::of(b"x86-run").to_hex(),
         rattle_commit: "3237c1496bb7566637d2bacf51c67d8c984d4e56".to_owned(),
     };
-    let (sum1, exit1) = run_campaign(&oracle_div, &[seed.clone()], &cfg, &tmp.join("c1")).expect("c1");
+    let (sum1, exit1) =
+        run_campaign(&oracle_div, std::slice::from_ref(&seed), &cfg, &tmp.join("c1")).expect("c1");
     assert_eq!(exit1, ExitCode::TrueModelDivergence);
     assert!(!sum1.reproducers_written.is_empty());
     assert!(tmp.join("c1/triage_summary.json").is_file());
@@ -238,7 +241,8 @@ fn campaign_end_to_end_exits_10_on_canary_1_and_0_on_noise_and_11_on_3way_mir() 
         flaky_native: true,
         calls: Cell::new(0),
     };
-    let (sum2, exit2) = run_campaign(&oracle_noise, &[seed.clone()], &cfg, &tmp.join("c2")).expect("c2");
+    let (sum2, exit2) =
+        run_campaign(&oracle_noise, std::slice::from_ref(&seed), &cfg, &tmp.join("c2")).expect("c2");
     assert_eq!(exit2, ExitCode::Clean);
     assert!(sum2.reproducers_written.is_empty());
     assert!(sum2.by_triage.contains_key("HARNESS_NOISE"));

@@ -470,12 +470,14 @@ mod tests {
 
     #[test]
     fn x86_run_args_match_main_lean_and_never_pass_net() {
-        let mut launch = LaunchManifest::default();
-        launch.stack_mib = 4;
-        launch.threads = 2;
-        launch.cpus = 2;
-        launch.use_chip = true;
-        launch.argv = vec!["--flag".to_owned(), "val".to_owned()];
+        let launch = LaunchManifest {
+            stack_mib: 4,
+            threads: 2,
+            cpus: 2,
+            use_chip: true,
+            argv: vec!["--flag".to_owned(), "val".to_owned()],
+            ..LaunchManifest::default()
+        };
 
         let args = LiveLinuxOracle::build_x86_run_args(
             &launch,

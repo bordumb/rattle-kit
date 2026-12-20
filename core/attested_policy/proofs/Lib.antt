@@ -1,7 +1,17 @@
--- Spec 4 M1 scaffold for `policy_core` proofs.
+-- Proofs and default tactic rule set for `policy_core` (Spec 4).
 from RattleGenerated.Prelude use ThisTarget
 mod proofs ⦃this_target : ThisTarget⦄ where
 
+from Prim.Native.Nat use suc, zero
 from Rattle.core.specs.Lemmas.Auto use auto
+from RattleGenerated.Prelude use List, bit_and, ℕ, ◌≡◌
+from Rattle.policy_core.specs use attenuate
+from native.Bits use bit_laws
+from std.Path use refl
 
-pub ruleset default_tactic = (auto)
+pub attenuate_sub_root : (root : ℕ) (masks : List ℕ) (k : ℕ) → bit_and (attenuate root masks k) root ≡ attenuate root masks k
+unfolding attenuate
+attenuate_sub_root root _ zero = grind (bit_laws)
+attenuate_sub_root root masks (suc k) = grind (bit_laws, attenuate_sub_root root masks k)
+
+pub ruleset default_tactic = (auto, bit_laws, attenuate_sub_root)

@@ -70,8 +70,10 @@ pub fn scan_spec_antt(file_path: &str, content: &str) -> Vec<HazardFinding> {
                 || trimmed.starts_with("pub from ")
                 || trimmed.starts_with("pub use "))
         {
-            let has_proofs = contains_module_segment(trimmed, "Proofs");
-            let has_lemmas = contains_module_segment(trimmed, "Lemmas");
+            let has_proofs = contains_module_segment(trimmed, "Proofs")
+                || contains_module_segment(trimmed, "proofs");
+            let has_lemmas = contains_module_segment(trimmed, "Lemmas")
+                || contains_module_segment(trimmed, "lemmas");
             if has_proofs || has_lemmas {
                 let is_tactic_lemma = trimmed.contains("Lemmas.Auto");
                 let severity = if has_proofs || is_tactic_lemma {

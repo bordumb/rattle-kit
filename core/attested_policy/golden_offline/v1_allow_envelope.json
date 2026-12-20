@@ -1,0 +1,23 @@
+{
+  "action_signature_hex": "3f752ffaff8edce6fe1a06cddbf72bcbb6199e556380837209eb74b728773e8946a85ba920814ef85907b859b174cd2860c97e0d8649a52cd8f068f8e888040d",
+  "expiry_epoch": 1700003600,
+  "hops": [
+    {
+      "delegate_pubkey_hex": "4ed32f63bf35f0eeefcb25f28a2e1fbdc873ae2835671b0c9460f5f12e4556a8",
+      "mask": "0x0000000000000007",
+      "signature_hex": "b325ca759463c01e13a43590ea9eec056addc5cdae8f589726de105cb6874e3d2b97f481e589021d86ed3e3007d4220e4421317383d5260954b1d8fbf017370b"
+    },
+    {
+      "delegate_pubkey_hex": "1ba4075b77c9e3fb3ecde15cdaf5221f3c10373e623f7b0e1ef76366b0af7137",
+      "mask": "0x0000000000000003",
+      "signature_hex": "6d140f9a855d9e4c5e69e38aaf3e50ecfcaaf4f799622a240016e1ddf1962c1331dfa2bb7095589032ed45dcbf07788ad256e555a2d751257e92a7514a6dca07"
+    }
+  ],
+  "now_epoch": 1700000000,
+  "op": "EVAL_ACTION",
+  "req_action_id": 1001,
+  "req_cap_mask": "0x0000000000000003",
+  "req_seq": 41,
+  "root_cap_mask": "0x000000000000000f",
+  "schema_version": "approval-envelope/v1"
+}

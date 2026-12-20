@@ -1,0 +1,22 @@
+-- Pins the exact top-level claim of `policy_core`'s `main` by `refl` (Spec 4 §3 P6).
+-- Mirrors rattle/tests/programs/allowing/frugal/proofs/Guarantee.antt.
+from RattleGenerated.Prelude use ThisTarget
+mod Guarantee ⦃this_target : ThisTarget⦄ where
+
+from Rattle.policy_core.contracts use main-guarantee
+from Rattle.policy_core.specs use Exits, Own, PolicyIo, all_calls
+from RattleGenerated.Prelude.Allowed use all_but, runs_out_of_heap
+from RattleGuarantees.Guarantee use apart_from_reports
+from std.Bool use false, true
+from std.Option use none, some
+from std.Path use refl, ◌≡◌
+
+its_claim {𝓁} : main-guarantee {𝓁} ≡ λ _. apart_from_reports (record {
+  always = λ log. Own PolicyIo log;
+  ensures = λ status log. Exits status (all_calls log);
+  may_panic = false;
+  total = none;
+  detaches = true;
+  limit = some (all_but {0} (runs_out_of_heap {0}));
+})
+its_claim = refl

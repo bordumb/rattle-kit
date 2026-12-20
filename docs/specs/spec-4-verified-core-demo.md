@@ -1,6 +1,6 @@
 # Spec 4 — "Verified Core + Attested Boundary" Reference Demo
 
-- **Status**: Draft (Spec-Writing Phase)
+- **Status**: Implemented (v0.1 — M1–M4 complete; live Bazel `policy_core` proof-check & Linux seccomp capture await x86-64 Linux with `rattle/build/rattle`)
 - **Upstream Target**: `anthropics/rattle` (pinned baseline commit `3237c1496bb7566637d2bacf51c67d8c984d4e56`, consumed via `MODULE.bazel` `local_path_override -> ../rattle/rattle`)
 - **Workspace Paths in `rattle-kit`**:
   1. `core/attested_policy/` — `policy_core`, pure zero-axiom end-to-end verified Rattle binary (`rattle_binary`)
@@ -321,3 +321,18 @@ cargo build --release -p rattle-attested-host
 | **M2 — Attested Boundary Gateway (`policy-boundary`)** | Capture empirical `policy_core` syscalls `[VERIFY]`, implement Ed25519 verification, canonical 256B framing, Linux seccomp/Landlock/rlimit/fd-hygiene/tracer checks, and `execution-receipt.json`. | Vectors 1–7 green on x86-64 Linux; `x86-run` parity confirmed on V1–V5. | 4–5 days |
 | **M3 — Unified Verifier (`rattle-verify-bundle`)** | Implement independent 3-layer verifier consuming Spec 1 `rattle-tcb-report/v1`, Ed25519 envelope, and `execution-receipt/v1`. | All 8 vectors + tamper tests green. | 3–4 days |
 | **M4 — End-to-End Polish & Reproducible Demo** | Add single-command 10-minute demo script, golden offline replay bundle (so macOS reviewers can run Spec 1 + `rattle-verify-bundle` in 60s), and glue TCB audit note. | Self-contained showcase ready for maintainer review. | 2 days |
+
+---
+
+## 7. Breakage-Hunting & Stress Extensions (Implemented)
+
+To turn Spec 4 from a happy-path showcase into an active regression and breakage hunter across Rattle's unverified seams, six concrete stress extensions are implemented in `crates/attested-host/` and `core/`:
+
+| # | Extension | Implementation | Seam Targeted |
+|---:|---|---|---|
+| 1 | **4-Way & Chunked-Pipe Differential Oracle** | `policy-boundary diff-check` (`crates/attested-host/src/diff_harness.rs`) | Compares Rust reference, `-O3` ELF, optional `-O0`/MIR binary, and Lean `x86-run` across boundary frames + 1B/7B chunked `io::read` pipe writes. |
+| 2 | **Composed-Guarantee & Recheck Script** | `core/attested_policy/scripts/verify_live_linux.sh` | Exercises `limited_to (all_but runs_out_of_heap)` × `always io`/`ensures io` × `Guarantee.antt` `refl` × `antt-core --kernel both` on live x86-64 Linux. |
+| 3 | **Automated 8-Mutation Kill Suite** | `crates/attested-host/src/mutations.rs`, `tests/spec4_stress_suite.rs` | Plants 8 mutations (M1–M2 live proof, M3–M8 static/policy); asserts 100% static/policy kill rate via `rattle-tcb-audit scan-tree`. |
+| 4 | **Adversarial Runtime-Precondition & Seccomp Capture** | `policy-boundary stress-runtime` (`runtime_stress.rs`), `core/attested_policy/seccomp/capture_seccomp_profile.sh` | Probes immediate EOF, broken stdout pipe (`EPIPE`/`SIGPIPE`), `env_clear`, 512 KiB stack limit, and `strace` minimal seccomp allowlist capture. |
+| 5 | **Side-by-Side FFI TCB-Cliff Contrast** | `core/attested_policy_ffi/` (`rust_deps = [":ffi_helper"]`) | Contrasts pure `policy_core` (`IsBuiltFrom`) vs. `policy_core_ffi` (`_conditional_binary`, `has_foreign_deps = true`) under Spec 1 auditing. |
+| 6 | **Host Kernel & CPU Portability Matrix** | `policy-boundary probe-host` (`portability.rs`) | Classifies Linux `6.18.63–6.18.66` vs. drift (`>= 6.7`) vs. unsupported, x86-64-v3 flags, `MADV_GUARD_INSTALL` (`>= 6.13`), and SysV shm headroom. |

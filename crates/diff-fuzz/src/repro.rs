@@ -55,7 +55,7 @@ pub fn minimize_case(
             let mut n = 2usize;
             while best_case.stdin.len() > 1 {
                 let len = best_case.stdin.len();
-                let chunk = (len + n - 1) / n;
+                let chunk = len.div_ceil(n);
                 let mut reduced = false;
                 let mut start = 0usize;
                 while start < len {
