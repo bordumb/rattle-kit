@@ -422,11 +422,14 @@ fn strip_x86_run_count(stderr: &[u8]) -> (Vec<u8>, Option<u64>) {
     let mut kept = Vec::new();
     let mut count = None;
     for line in text.lines() {
-        if let Some(rest) = line.strip_suffix(" instructions") {
-            if let Ok(n) = rest.trim().parse::<u64>() {
-                count = Some(n);
-                continue;
-            }
+        let parsed = line
+            .strip_prefix("x86-run: ")
+            .and_then(|s| s.strip_suffix(" steps"))
+            .or_else(|| line.strip_suffix(" instructions"))
+            .and_then(|s| s.trim().parse::<u64>().ok());
+        if let Some(n) = parsed {
+            count = Some(n);
+            continue;
         }
         kept.push(line);
     }
@@ -486,5 +489,16 @@ mod tests {
         assert!(args.contains(&"--chip".to_owned()));
         assert!(args.contains(&"--count".to_owned()));
         assert!(!args.contains(&"--net".to_owned()));
+    }
+
+    #[test]
+    fn strips_real_x86_run_count_stderr_line() {
+        let (clean, count) = strip_x86_run_count(b"x86-run: 24939 steps\n");
+        assert!(clean.is_empty());
+        assert_eq!(count, Some(24939));
+
+        let (clean2, count2) = strip_x86_run_count(b"guest err\nx86-run: 42 steps\n");
+        assert_eq!(clean2, b"guest err\n");
+        assert_eq!(count2, Some(42));
     }
 }

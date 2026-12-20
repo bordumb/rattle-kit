@@ -10,7 +10,7 @@
 set -eu
 
 APP="${1:-rattle-fuzz-box-$(date +%Y%m%d)}"
-REGION="${FLY_REGION:-ord}"
+REGION="${FLY_REGION:-iad}"
 MEMORY_MB="${FLY_MEMORY_MB:-16384}"
 CPUS="${FLY_CPUS:-8}"
 

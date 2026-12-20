@@ -15,7 +15,7 @@ build_seed() {
   stdin_hex="$5"
   dst="$OUT/$name"
   mkdir -p "$dst/box_init"
-  "$CC" -O2 -Wall -Wextra -static -o "$dst/program.elf" "$DIR/src/$src"
+  "$CC" -O2 -march=x86-64-v3 -Wall -Wextra -static -o "$dst/program.elf" "$DIR/src/$src" -lm
   printf '%s' "$stdin_hex" > "$dst/stdin.bin"
   cat > "$dst/meta.json" <<EOF
 {
