@@ -97,11 +97,10 @@ fn sha256_bytes(data: &[u8]) -> [u8; 32] {
         0x5be0cd19,
     ];
     let bit_len = (data.len() as u64).wrapping_mul(8);
-    let mut chunks = data.chunks_exact(64);
-    for block in &mut chunks {
+    let (chunks, rem) = data.as_chunks::<64>();
+    for block in chunks {
         compress(&mut state, block);
     }
-    let rem = chunks.remainder();
     let mut pad = [0u8; 128];
     pad[..rem.len()].copy_from_slice(rem);
     pad[rem.len()] = 0x80;

@@ -519,11 +519,10 @@ fn sha512(data: &[u8]) -> [u8; 64] {
         0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
     ];
     let bit_len = (data.len() as u128) * 8;
-    let mut chunks = data.chunks_exact(128);
-    for block in &mut chunks {
+    let (chunks, rem) = data.as_chunks::<128>();
+    for block in chunks {
         compress512(&mut state, block);
     }
-    let rem = chunks.remainder();
     let mut pad = [0u8; 256];
     pad[..rem.len()].copy_from_slice(rem);
     pad[rem.len()] = 0x80;
