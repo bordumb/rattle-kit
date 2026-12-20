@@ -28,7 +28,7 @@
       "guarantee_pinned_by_refl": true,
       "heap_oom_excluded": true,
       "status": "PASS",
-      "tcb_report_sha256": "29ae4bb024484635b06f783dbca522304ed66bb2b8083667bb9e0dbc93914fd8"
+      "tcb_report_sha256": "8ef671008e01ddde200aa0a40b9180d04ec5aa361ce4007b44cb5e94beec66ab"
     },
     "machine_claim_alignment": {
       "host_cpu_v3_ready": true,

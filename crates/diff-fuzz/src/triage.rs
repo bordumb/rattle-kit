@@ -530,8 +530,10 @@ mod tests {
 
     #[test]
     fn canary_3_aslr_nondeterminism_classified_as_harness_noise() {
-        let mut launch = LaunchManifest::default();
-        launch.addr_no_randomize = false;
+        let launch = LaunchManifest {
+            addr_no_randomize: false,
+            ..LaunchManifest::default()
+        };
         let oracle = ScriptedOracle {
             host: linux_618_host(),
             native_seq: vec![
@@ -552,8 +554,10 @@ mod tests {
         let mut host = linux_618_host();
         host.uname_release = "6.8.0-45-generic".to_owned();
         host.kernel_profile = KernelProfile::HostBestEffort;
-        let mut launch = LaunchManifest::default();
-        launch.kernel_version_sensitive = true;
+        let launch = LaunchManifest {
+            kernel_version_sensitive: true,
+            ..LaunchManifest::default()
+        };
 
         let oracle = ScriptedOracle {
             host,

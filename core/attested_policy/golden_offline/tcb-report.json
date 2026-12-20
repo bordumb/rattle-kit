@@ -19,7 +19,7 @@
         "musl_or_libc_linked": false,
         "pt_interp": null
       },
-      "executable_path": "/Users/bordumb/workspace/repositories/rattle-kit/crates/tcb-audit/fixtures/clean_frugal/binary.elf",
+      "executable_path": "crates/tcb-audit/fixtures/clean_frugal/binary.elf",
       "executable_sha256": "ad3783d0d19316908c239498600d2780971667e14c44607c30407d1559431d89",
       "max_type_depth": "default",
       "optimization_profile": "o3",
@@ -69,7 +69,7 @@
       "bazel_proved_attr": true,
       "guarantee_pin": {
         "checked_by_refl": true,
-        "file": "/Users/bordumb/workspace/repositories/rattle-kit/core/attested_policy/proofs/Guarantee.antt",
+        "file": "core/attested_policy/proofs/Guarantee.antt",
         "main_guarantee_sha256": "3b3eeffec068d8e2c67b0c5bcad3e8ad1b5eb44c5de16509c32dd96261c3c9bc",
         "present": true
       },

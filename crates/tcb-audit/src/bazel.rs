@@ -69,10 +69,11 @@ pub fn parse_aquery_json(input: &str, target: &str) -> Result<BazelFacts, AuditE
             if rule_kind == "rattle_join" || rule_kind == "_hosted_binary" {
                 facts.used_rattle_join = true;
             }
-            if !target.is_empty() && (label == target || label.ends_with(target)) {
-                if rule_kind == "_library" || rule_kind == "rattle_library" {
-                    facts.is_binary = false;
-                }
+            if !target.is_empty()
+                && (label == target || label.ends_with(target))
+                && (rule_kind == "_library" || rule_kind == "rattle_library")
+            {
+                facts.is_binary = false;
             }
         }
     }

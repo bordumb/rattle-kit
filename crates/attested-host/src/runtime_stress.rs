@@ -61,19 +61,16 @@ impl RuntimeStressReport {
 
 /// Runs adversarial startup & I/O precondition probes against a `policy_core`-compatible binary.
 pub fn run_runtime_precondition_probes(core_bin: &Path) -> Result<RuntimeStressReport, String> {
-    let mut outcomes = Vec::new();
-
-    // Probe 1: Immediate EOF on stdin (0 bytes) -> must emit 64B DENY(MALFORMED), exit 0
-    outcomes.push(probe_immediate_eof(core_bin)?);
-
-    // Probe 2: Broken stdout pipe (EPIPE / SIGPIPE) -> must terminate cleanly without hanging
-    outcomes.push(probe_broken_stdout_pipe(core_bin)?);
-
-    // Probe 3: Ambient env_clear isolation -> child works identically with empty environment
-    outcomes.push(probe_empty_environment(core_bin)?);
-
-    // Probe 4: Tight stack headroom (`ulimit -s 256` KiB) -> verifies zero stack bloat in core
-    outcomes.push(probe_tight_stack_ulimit(core_bin)?);
+    let outcomes = vec![
+        // Probe 1: Immediate EOF on stdin (0 bytes) -> must emit 64B DENY(MALFORMED), exit 0
+        probe_immediate_eof(core_bin)?,
+        // Probe 2: Broken stdout pipe (EPIPE / SIGPIPE) -> must terminate cleanly without hanging
+        probe_broken_stdout_pipe(core_bin)?,
+        // Probe 3: Ambient env_clear isolation -> child works identically with empty environment
+        probe_empty_environment(core_bin)?,
+        // Probe 4: Tight stack headroom (`ulimit -s 256` KiB) -> verifies zero stack bloat in core
+        probe_tight_stack_ulimit(core_bin)?,
+    ];
 
     Ok(RuntimeStressReport { outcomes })
 }

@@ -150,9 +150,9 @@ impl U256 {
     fn add_with_carry(&self, other: &Self) -> (Self, bool) {
         let mut out = [0u64; 4];
         let mut carry = 0u128;
-        for i in 0..4 {
+        for (i, slot) in out.iter_mut().enumerate() {
             let s = (self.0[i] as u128) + (other.0[i] as u128) + carry;
-            out[i] = s as u64;
+            *slot = s as u64;
             carry = s >> 64;
         }
         (Self(out), carry != 0)
@@ -161,14 +161,14 @@ impl U256 {
     fn sub_with_borrow(&self, other: &Self) -> (Self, bool) {
         let mut out = [0u64; 4];
         let mut borrow = 0u128;
-        for i in 0..4 {
+        for (i, slot) in out.iter_mut().enumerate() {
             let lhs = self.0[i] as u128;
             let rhs = (other.0[i] as u128) + borrow;
             if lhs >= rhs {
-                out[i] = (lhs - rhs) as u64;
+                *slot = (lhs - rhs) as u64;
                 borrow = 0;
             } else {
-                out[i] = ((1u128 << 64) + lhs - rhs) as u64;
+                *slot = ((1u128 << 64) + lhs - rhs) as u64;
                 borrow = 1;
             }
         }
