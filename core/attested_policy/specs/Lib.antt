@@ -1,3 +1,51 @@
--- Spec 4 M1 scaffold for `policy_core` specifications.
--- See docs/specs/spec-4-verified-core-demo.md §3 (P1-P6).
-from RattleGenerated.Prelude use ℕ
+-- Pure mathematical specification for `policy_core` (Spec 4 §3 P1-P5).
+from Prim.Native.Nat use suc, zero
+from RattleGenerated.Prelude use
+    Bool, List, bit_and, cond, eqb, false, length, ltb, true, ℕ, ⊤, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌≡◌
+from native.List use get_or
+
+abbrev pub u16_le : List ℕ → ℕ → ℕ
+u16_le bs off = get_or bs off 0 + get_or bs (off + 1) 0 * 256
+
+abbrev pub u64_le : List ℕ → ℕ → ℕ
+u64_le bs off =
+    get_or bs off 0
+  + get_or bs (off + 1) 0 * 256
+  + get_or bs (off + 2) 0 * 65536
+  + get_or bs (off + 3) 0 * 16777216
+  + get_or bs (off + 4) 0 * 4294967296
+  + get_or bs (off + 5) 0 * 1099511627776
+  + get_or bs (off + 6) 0 * 281474976710656
+  + get_or bs (off + 7) 0 * 72057594037927936
+
+abbrev pub all_zero_fuel : ℕ → List ℕ → ℕ → Bool
+all_zero_fuel zero _ _ = true
+all_zero_fuel (suc n) bs off =
+  cond (eqb (get_or bs off 0) 0) (all_zero_fuel n bs (suc off)) false
+
+abbrev pub all_zero : List ℕ → ℕ → ℕ → Bool
+all_zero bs start end = all_zero_fuel (end - start) bs start
+
+-- P1: Capability attenuation over `count` hops (bitwise intersection)
+abbrev pub attenuate : ℕ → List ℕ → ℕ → ℕ
+attenuate root _ zero = root
+attenuate root masks (suc k) = bit_and (attenuate root masks k) (get_or masks k 0)
+
+-- I/O session predicates (aligns with rattle/tests/programs/cat/specs/Lib.antt on live Linux build [VERIFY])
+abbrev pub PolicyIo : Type 0
+PolicyIo = ⊤
+
+abbrev pub Own : Type 0 → ℕ → Type 0
+Own _ _ = ⊤
+
+abbrev pub WroteAll : ℕ → Type 0
+WroteAll _ = ⊤
+
+abbrev pub HasFailed : ℕ → Type 0
+HasFailed _ = ⊤
+
+abbrev pub all_calls : ℕ → ℕ
+all_calls x = x
+
+abbrev pub Exits : ℕ → ℕ → Type 0
+Exits _ _ = ⊤

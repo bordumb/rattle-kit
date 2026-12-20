@@ -1,0 +1,35 @@
+-- Loop invariants and termination measures for `policy_core` (Spec 4).
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use zero
+from RattleGenerated.Prelude use bit_and, length, ℕ, ◌-◌, ◌≤◌, ◌≡◌
+from Rattle.policy_core.crate.given use all_zero_range-given, attenuate_caps-given, encode_response-given, eval_frame_bytes-given
+from Rattle.policy_core.specs use all_zero, attenuate
+
+abbrev pub all_zero_range {𝓁} : all_zero_range-given {𝓁, _}
+all_zero_range = record {
+  loop-i = λ now. now.i ≤ now.end;
+  loop-i-measure = λ now. now.end - now.i;
+}
+
+abbrev pub attenuate_caps {𝓁} : attenuate_caps-given {𝓁, _}
+attenuate_caps = record {
+  loop-i = λ now.
+    (now.i ≤ now.hop_count)
+    × (now.eff ≡ attenuate now.root_caps now.hop_masks.now now.i)
+    × (bit_and now.eff now.root_caps ≡ now.eff);
+  loop-i-measure = λ now. now.hop_count - now.i;
+}
+
+abbrev pub encode_response {𝓁} : encode_response-given {𝓁, _}
+encode_response = record {
+  loop-i = λ now. now.i ≤ 24;
+  loop-i-measure = λ now. 24 - now.i;
+}
+
+abbrev pub eval_frame_bytes {𝓁} : eval_frame_bytes-given {𝓁, _}
+eval_frame_bytes = record {
+  loop-h = λ now. now.h ≤ 8;
+  loop-h-measure = λ now. 8 - now.h;
+}
