@@ -9,6 +9,7 @@ pub mod envelope;
 pub mod json;
 pub mod receipt;
 pub mod sha256;
+pub mod verifier;
 pub mod wire;
 
 pub const VERDICT_SCHEMA_VERSION: &str = "rattle-unified-verdict/v1";
